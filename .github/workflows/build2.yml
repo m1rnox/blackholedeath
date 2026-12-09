@@ -18,9 +18,11 @@ jobs:
           J=src/main/java/com/blackholedeath
           R=src/main/resources
           A=$R/assets/blackholedeath
-          mkdir -p $J $A/sounds $A/lang gradle/wrapper
+          T=$R/assets/minecraft/textures/item
+          mkdir -p $J $A/sounds $A/lang $T gradle/wrapper
           for f in *.java; do mv "$f" $J/; done
           for f in *.ogg; do mv "$f" $A/sounds/; done
+          for f in *_sword.png; do mv "$f" $T/; done
           [ -f sounds.json ] && mv sounds.json $A/
           [ -f en_us.json ] && mv en_us.json $A/lang/
           [ -f ru_ru.json ] && mv ru_ru.json $A/lang/
