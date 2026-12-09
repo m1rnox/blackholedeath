@@ -16,8 +16,8 @@ import net.minecraft.network.chat.Component;
 public class SettingsScreen extends Screen {
 	private static int tab = 0;
 	private static int page = 0;
-	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Скин / FPS"};
-	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.MAGENTA};
+	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Скин / FPS"};
+	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.MAGENTA};
 
 	private static final class Item {
 		final String label;
@@ -41,6 +41,9 @@ public class SettingsScreen extends Screen {
 	private int px, py, pw, ph, cx0, cy0, cw, ch;
 	private int[] doneRect = new int[4], prevRect = new int[4], nextRect = new int[4];
 	private int pages = 1;
+	private final java.util.Map<String, Float> anim = new java.util.HashMap<>();
+	private long openNs = System.nanoTime(), lastNs = System.nanoTime(), rowStartNs = System.nanoTime();
+	private float dt = 0.016f;
 
 	public SettingsScreen() {
 		super(Component.literal("Настройки эффектов"));
@@ -124,6 +127,8 @@ public class SettingsScreen extends Screen {
 			}
 			case 4 -> {
 				l.add(toggle("Здоровье цели под прицелом", () -> Settings.hpBar, () -> Settings.hpBar = !Settings.hpBar));
+				l.add(choice("Размер блока здоровья", () -> Settings.HP_SIZE_NAMES[Settings.hpSize],
+						() -> Settings.hpSize = (Settings.hpSize + 1) % 3));
 				l.add(choice("Метка при ударе", () -> Settings.mark.label,
 						() -> Settings.mark = Settings.next(Settings.mark, Settings.Mark.values())));
 				l.add(color("Цвет метки", () -> Settings.markColor, () -> Settings.COLOR_NAMES[Settings.markColor % Settings.COLOR_NAMES.length],
@@ -138,7 +143,19 @@ public class SettingsScreen extends Screen {
 							}
 							Settings.markSeconds = Settings.MARK_SECONDS[(i + 1) % Settings.MARK_SECONDS.length];
 						}));
-				l.add(new Item("Мечи: прозрачное стекло с неоновой обводкой (встроено в мод)", null, null, null, null));
+				l.add(choice("Частицы при ударе", () -> Settings.hitFx.label,
+						() -> Settings.hitFx = Settings.next(Settings.hitFx, Settings.HitFx.values())));
+				l.add(color("Цвет частиц", () -> Settings.hitFxColor, () -> Settings.COLOR_NAMES[Settings.hitFxColor % Settings.COLOR_NAMES.length],
+						() -> Settings.hitFxColor = (Settings.hitFxColor + 1) % Settings.COLOR_NAMES.length));
+				l.add(choice("Меч", () -> Settings.glassSword ? "прозрачный (стекло)" : "обычный",
+						() -> Settings.glassSword = !Settings.glassSword));
+				l.add(choice("Обводка блока: форма", () -> Settings.blockOutline.label,
+						() -> Settings.blockOutline = Settings.next(Settings.blockOutline, Settings.BlockOutline.values())));
+				l.add(color("Обводка блока: цвет", () -> Settings.blockOutlineColor,
+						() -> Settings.COLOR_NAMES[Settings.blockOutlineColor % Settings.COLOR_NAMES.length] + (Settings.blockOutlineColor >= 9 ? " (перелив)" : ""),
+						() -> Settings.blockOutlineColor = (Settings.blockOutlineColor + 1) % Settings.COLOR_NAMES.length));
+				l.add(choice("Обводка блока: толщина", () -> Settings.WIDTH_NAMES[Settings.outlineWidth],
+						() -> Settings.outlineWidth = (Settings.outlineWidth + 1) % 3));
 			}
 			case 5 -> {
 				l.add(new Item("Зажмите B, двиньте мышью, отпустите B. Смотреть танец: F5.", null, null, null, null));
@@ -147,6 +164,17 @@ public class SettingsScreen extends Screen {
 					final String nm = Emotes.NAMES[i];
 					l.add(toggle("Эмоция: " + nm, () -> (Settings.emoteMask & bit) != 0, () -> Settings.emoteMask ^= bit));
 				}
+			}
+			case 6 -> {
+				l.add(choice("Частицы в воздухе", () -> Settings.airFx.label,
+						() -> Settings.airFx = Settings.next(Settings.airFx, Settings.AirFx.values())));
+				l.add(color("Цвет частиц", () -> Settings.airColor, () -> Settings.COLOR_NAMES[Settings.airColor % Settings.COLOR_NAMES.length],
+						() -> Settings.airColor = (Settings.airColor + 1) % Settings.COLOR_NAMES.length));
+				l.add(choice("Количество", () -> Settings.AMOUNT_NAMES[Settings.airAmount],
+						() -> Settings.airAmount = (Settings.airAmount + 1) % 3));
+				l.add(choice("Размер частиц", () -> Settings.AIRSIZE_NAMES[Settings.airSize],
+						() -> Settings.airSize = (Settings.airSize + 1) % 3));
+				l.add(new Item("Частицы летают вокруг вас в воздухе. При слабом ПК выберите «Мало».", null, null, null, null));
 			}
 			default -> {
 				l.add(choice("Скин (виден только вам)", () -> Settings.skin.label,
@@ -165,6 +193,7 @@ public class SettingsScreen extends Screen {
 		this.clearWidgets();
 		items.clear();
 		tabRects.clear();
+		rowStartNs = System.nanoTime();
 
 		pw = Math.min(this.width - 16, 660);
 		ph = Math.min(this.height - 16, 400);
@@ -206,6 +235,7 @@ public class SettingsScreen extends Screen {
 				this.addRenderableWidget(Button.builder(Component.literal(""), b -> {
 					it.action.run();
 					Settings.save();
+					anim.put("p" + tab + it.label, 1f);
 				}).bounds(it.x, it.y, it.w, it.h).build());
 			}
 		}
@@ -235,97 +265,141 @@ public class SettingsScreen extends Screen {
 		return mx >= r[0] && mx < r[0] + r[2] && my >= r[1] && my < r[1] + r[3];
 	}
 
-	/** Закрашиваем кнопку Minecraft под нашей отрисовкой. */
-	private static void cover(GuiGraphicsExtractor g, int x, int y, int w, int h) {
-		g.fill(x, y, x + w, y + h, Neon.BG);
+	/** Плавное приближение значения к цели (speed: 1/сек). */
+	private float ease(String key, float target, float speed) {
+		float v = anim.getOrDefault(key, target);
+		v += (target - v) * Math.min(1f, dt * speed);
+		if (Math.abs(target - v) < 0.002f) {
+			v = target;
+		}
+		anim.put(key, v);
+		return v;
+	}
+
+	private void txt(GuiGraphicsExtractor g, String s, int x, int y, int color, boolean shadow) {
+		int c = Neon.mulA(color, 1f);
+		if ((c >>> 24) < 10) {
+			return;
+		}
+		g.text(this.font, s, x, y, c, shadow);
+	}
+
+	private static int mix(int a, int b, float t) {
+		return Gfx.lerpColor(a, b, Math.max(0f, Math.min(1f, t)));
 	}
 
 	@Override
 	public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float delta) {
-		super.extractRenderState(g, mouseX, mouseY, delta);
-		long now = System.nanoTime() / 1_000_000L;
+		// стандартные кнопки не рисуем: они только принимают нажатия, весь вид рисуем сами
+		long nowNs = System.nanoTime();
+		dt = Math.max(0.001f, Math.min(0.08f, (nowNs - lastNs) / 1.0e9f));
+		lastNs = nowNs;
+		long now = nowNs / 1_000_000L;
+		float k = Gfx.smooth((nowNs - openNs) / 1.0e9f / 0.28f);
+		int oy = Math.round((1f - k) * 18f);
 		int accent = ACCENT[Math.max(0, Math.min(tab, ACCENT.length - 1))];
+		try {
+			Neon.fade = k;
+			g.fill(0, 0, this.width, this.height, ((int) (0xE0 * k) << 24) | 0x040810);
+			Neon.panel(g, px, py + oy, pw, ph, accent);
 
-		// затемнение и главная панель
-		g.fill(0, 0, this.width, this.height, 0xE6040810);
-		Neon.panel(g, px, py, pw, ph, accent);
+			String title = "BLACK HOLE DEATH";
+			txt(g, title, px + 15, py + 13 + oy, Neon.MAGENTA, false);
+			txt(g, title, px + 14, py + 12 + oy, Neon.CYAN, false);
+			String sub = "настройки  [I]";
+			txt(g, sub, px + pw - 14 - this.font.width(sub), py + 12 + oy, Neon.DIM, false);
+			g.fill(px + 10, py + 30 + oy, px + pw - 10, py + 31 + oy, Neon.withAlpha(accent, 170));
 
-		// заголовок с неоновой тенью
-		String title = "BLACK HOLE DEATH";
-		g.text(this.font, title, px + 15, py + 13, Neon.withAlpha(Neon.MAGENTA, 255), false);
-		g.text(this.font, title, px + 14, py + 12, Neon.CYAN, false);
-		String sub = "настройки  [I]";
-		g.text(this.font, sub, px + pw - 14 - this.font.width(sub), py + 12, Neon.DIM, false);
-		g.fill(px + 10, py + 30, px + pw - 10, py + 31, Neon.withAlpha(accent, 170));
-
-		// вкладки
-		for (int i = 0; i < tabRects.size(); i++) {
-			int[] r = tabRects.get(i);
-			cover(g, r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2);
-			boolean sel = i == tab;
-			boolean hov = in(r, mouseX, mouseY);
-			int ac = ACCENT[i];
-			Neon.rrect(g, r[0], r[1], r[2], r[3], 4, sel ? Neon.withAlpha(ac, 255) : Neon.withAlpha(ac, hov ? 140 : 70));
-			Neon.rrect(g, r[0] + 1, r[1] + 1, r[2] - 2, r[3] - 2, 3, sel ? Neon.withAlpha(ac, 70) : (hov ? Neon.ROW_HOVER : Neon.ROW));
-			int tx = r[0] + 10;
-			g.text(this.font, TABS[i], tx, r[1] + (r[3] - 8) / 2, sel ? 0xFFFFFFFF : Neon.TEXT, sel);
-		}
-
-		// строки
-		for (Item it : items) {
-			cover(g, it.x - 1, it.y - 1, it.w + 2, it.h + 2);
-			boolean hov = it.action != null && mouseX >= it.x && mouseX < it.x + it.w && mouseY >= it.y && mouseY < it.y + it.h;
-			int ty = it.y + (it.h - 8) / 2;
-			if (it.action == null) {
-				// пояснение
-				Neon.rrect(g, it.x, it.y, it.w, it.h, 4, Neon.withAlpha(accent, 40));
-				Neon.rrect(g, it.x + 1, it.y + 1, it.w - 2, it.h - 2, 3, Neon.ROW);
-				g.text(this.font, it.label, it.x + 12, ty, Neon.DIM, false);
-				continue;
-			}
-			Neon.rrect(g, it.x, it.y, it.w, it.h, 4, Neon.withAlpha(accent, hov ? 230 : 90));
-			Neon.rrect(g, it.x + 1, it.y + 1, it.w - 2, it.h - 2, 3, hov ? Neon.ROW_HOVER : Neon.ROW);
-			g.text(this.font, it.label, it.x + 12, ty, Neon.TEXT, false);
-			String val = it.value == null ? "" : it.value.get();
-			int vw = this.font.width(val);
-			if (it.toggle != null) {
-				boolean on = it.toggle.get();
-				int sw = 38, sh = 16, sx = it.x + it.w - sw - 12, sy = it.y + (it.h - sh) / 2;
-				int ac = on ? Neon.GREEN : 0xFF3A4652;
-				Neon.rrect(g, sx - 1, sy - 1, sw + 2, sh + 2, 5, Neon.withAlpha(ac, on ? 120 : 80));
-				Neon.rrect(g, sx, sy, sw, sh, 4, on ? Neon.withAlpha(Neon.GREEN, 70) : 0xFF121C25);
-				int kx = on ? sx + sw - sh + 2 : sx + 2;
-				Neon.rrect(g, kx, sy + 2, sh - 4, sh - 4, 3, on ? Neon.GREEN : Neon.DIM);
-			} else {
-				int vx = it.x + it.w - 12 - vw;
-				if (it.swatch != null) {
-					int c = Neon.pick(it.swatch.get(), now);
-					g.fill(vx - 20, it.y + (it.h - 12) / 2 - 1, vx - 6, it.y + (it.h + 12) / 2 + 1, Neon.withAlpha(c, 120));
-					g.fill(vx - 19, it.y + (it.h - 12) / 2, vx - 7, it.y + (it.h + 12) / 2, c);
+			// вкладки
+			for (int i = 0; i < tabRects.size(); i++) {
+				int[] r = tabRects.get(i);
+				boolean sel = i == tab;
+				boolean hov = in(r, mouseX, mouseY);
+				float sv = ease("tab" + i, sel ? 1f : 0f, 14f);
+				float hv = ease("th" + i, hov ? 1f : 0f, 16f);
+				int ac = ACCENT[i];
+				int bw = Math.round(sv * 5f);
+				int y = r[1] + oy;
+				Neon.rrect(g, r[0], y, r[2], r[3], 4, Neon.withAlpha(ac, Math.round(70 + 185 * Math.max(sv, hv * 0.55f))));
+				Neon.rrect(g, r[0] + 1, y + 1, r[2] - 2, r[3] - 2, 3,
+						mix(Neon.mulA(Neon.ROW, 1f), Neon.withAlpha(ac, 80), sv) );
+				if (bw > 0) {
+					Neon.rrect(g, r[0] + 3, y + 5, 3, r[3] - 10, 1, Neon.withAlpha(ac, 255));
 				}
-				g.text(this.font, val, vx, ty, accent, false);
+				txt(g, TABS[i], r[0] + 10 + Math.round(sv * 5f), y + (r[3] - 8) / 2, sel ? 0xFFFFFFFF : Neon.TEXT, sel);
 			}
-		}
 
-		// страницы
-		if (pages > 1) {
-			drawSmall(g, prevRect, "<", mouseX, mouseY, accent);
-			drawSmall(g, nextRect, ">", mouseX, mouseY, accent);
-			g.text(this.font, (page + 1) + " / " + pages, nextRect[0] + 48, nextRect[1] + 9, Neon.DIM, false);
+			// строки
+			float rowT = (nowNs - rowStartNs) / 1.0e6f;
+			for (int n = 0; n < items.size(); n++) {
+				Item it = items.get(n);
+				float a = Gfx.smooth((rowT - n * 40f) / 220f);
+				if (a <= 0f) {
+					continue;
+				}
+				Neon.fade = k * a;
+				int xo = Math.round((1f - a) * 16f);
+				int ix = it.x + xo, iy = it.y + oy;
+				boolean hov = it.action != null && mouseX >= it.x && mouseX < it.x + it.w && mouseY >= it.y && mouseY < it.y + it.h;
+				String key = tab + it.label;
+				float hv = ease("h" + key, hov ? 1f : 0f, 16f);
+				float pulse = ease("p" + key, 0f, 5f);
+				int ty = iy + (it.h - 8) / 2;
+				if (it.action == null) {
+					Neon.rrect(g, ix, iy, it.w, it.h, 4, Neon.withAlpha(accent, 40));
+					Neon.rrect(g, ix + 1, iy + 1, it.w - 2, it.h - 2, 3, Neon.mulA(Neon.ROW, 1f));
+					txt(g, it.label, ix + 12, ty, Neon.DIM, false);
+					continue;
+				}
+				Neon.rrect(g, ix, iy, it.w, it.h, 4, Neon.withAlpha(accent, Math.round(90 + 140 * hv + 25 * pulse)));
+				Neon.rrect(g, ix + 1, iy + 1, it.w - 2, it.h - 2, 3,
+						mix(Neon.mulA(Neon.ROW, 1f), mix(Neon.mulA(Neon.ROW_HOVER, 1f), Neon.withAlpha(accent, 90), pulse), hv));
+				txt(g, it.label, ix + 12 + Math.round(hv * 2f), ty, Neon.TEXT, false);
+				String val = it.value == null ? "" : it.value.get();
+				int vw = this.font.width(val);
+				if (it.toggle != null) {
+					boolean on = it.toggle.get();
+					float tv = ease("t" + key, on ? 1f : 0f, 13f);
+					int sw = 38, sh = 16, sx = ix + it.w - sw - 12, sy = iy + (it.h - sh) / 2;
+					int trackGlow = mix(Neon.withAlpha(0x3A4652, 80), Neon.withAlpha(Neon.GREEN, 120), tv);
+					Neon.rrect(g, sx - 1, sy - 1, sw + 2, sh + 2, 5, trackGlow);
+					Neon.rrect(g, sx, sy, sw, sh, 4, mix(Neon.mulA(0xFF121C25, 1f), Neon.withAlpha(Neon.GREEN, 70), tv));
+					int kx = sx + 2 + Math.round(tv * (sw - sh));
+					Neon.rrect(g, kx, sy + 2, sh - 4, sh - 4, 3, mix(Neon.mulA(Neon.DIM, 1f), Neon.mulA(Neon.GREEN, 1f), tv));
+				} else {
+					int vx = ix + it.w - 12 - vw;
+					if (it.swatch != null) {
+						int c = Neon.pick(it.swatch.get(), now);
+						g.fill(vx - 20, iy + (it.h - 12) / 2 - 1, vx - 6, iy + (it.h + 12) / 2 + 1, Neon.mulA(Neon.withAlpha(c, 120), 1f));
+						g.fill(vx - 19, iy + (it.h - 12) / 2, vx - 7, iy + (it.h + 12) / 2, Neon.mulA(c, 1f));
+					}
+					txt(g, val, vx, ty, accent, false);
+				}
+			}
+			Neon.fade = k;
+
+			// страницы
+			if (pages > 1) {
+				drawSmall(g, prevRect, "<", mouseX, mouseY, accent, oy, "pp");
+				drawSmall(g, nextRect, ">", mouseX, mouseY, accent, oy, "pn");
+				txt(g, (page + 1) + " / " + pages, nextRect[0] + 48, nextRect[1] + 9 + oy, Neon.DIM, false);
+			}
+			boolean dh = in(doneRect, mouseX, mouseY);
+			float dv = ease("done", dh ? 1f : 0f, 16f);
+			Neon.rrect(g, doneRect[0], doneRect[1] + oy, doneRect[2], doneRect[3], 4, Neon.withAlpha(Neon.GREEN, Math.round(160 + 95 * dv)));
+			Neon.rrect(g, doneRect[0] + 1, doneRect[1] + 1 + oy, doneRect[2] - 2, doneRect[3] - 2, 3,
+					mix(Neon.mulA(Neon.ROW, 1f), Neon.withAlpha(Neon.GREEN, 70), dv));
+			String done = "Готово";
+			txt(g, done, doneRect[0] + (doneRect[2] - this.font.width(done)) / 2, doneRect[1] + 9 + oy, 0xFFFFFFFF, true);
+		} finally {
+			Neon.fade = 1f;
 		}
-		cover(g, doneRect[0] - 1, doneRect[1] - 1, doneRect[2] + 2, doneRect[3] + 2);
-		boolean dh = in(doneRect, mouseX, mouseY);
-		Neon.rrect(g, doneRect[0], doneRect[1], doneRect[2], doneRect[3], 4, Neon.withAlpha(Neon.GREEN, dh ? 255 : 160));
-		Neon.rrect(g, doneRect[0] + 1, doneRect[1] + 1, doneRect[2] - 2, doneRect[3] - 2, 3, dh ? Neon.withAlpha(Neon.GREEN, 70) : Neon.ROW);
-		String done = "Готово";
-		g.text(this.font, done, doneRect[0] + (doneRect[2] - this.font.width(done)) / 2, doneRect[1] + 9, 0xFFFFFFFF, true);
 	}
 
-	private void drawSmall(GuiGraphicsExtractor g, int[] r, String s, int mx, int my, int accent) {
-		cover(g, r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2);
-		boolean h = in(r, mx, my);
-		Neon.rrect(g, r[0], r[1], r[2], r[3], 4, Neon.withAlpha(accent, h ? 255 : 120));
-		Neon.rrect(g, r[0] + 1, r[1] + 1, r[2] - 2, r[3] - 2, 3, h ? Neon.ROW_HOVER : Neon.ROW);
-		g.text(this.font, s, r[0] + (r[2] - this.font.width(s)) / 2, r[1] + 9, 0xFFFFFFFF, false);
+	private void drawSmall(GuiGraphicsExtractor g, int[] r, String s, int mx, int my, int accent, int oy, String key) {
+		float hv = ease(key, in(r, mx, my) ? 1f : 0f, 16f);
+		Neon.rrect(g, r[0], r[1] + oy, r[2], r[3], 4, Neon.withAlpha(accent, Math.round(120 + 135 * hv)));
+		Neon.rrect(g, r[0] + 1, r[1] + 1 + oy, r[2] - 2, r[3] - 2, 3, mix(Neon.mulA(Neon.ROW, 1f), Neon.mulA(Neon.ROW_HOVER, 1f), hv));
+		txt(g, s, r[0] + (r[2] - this.font.width(s)) / 2, r[1] + 9 + oy, 0xFFFFFFFF, false);
 	}
 }

@@ -17,7 +17,7 @@ import net.minecraft.world.phys.Vec3;
  * затем взрыв прямо в нём. Модель настоящая (ShahedData), падение около секунды.
  */
 final class ShahedFx implements DeathFx.Fx {
-	private static final int HIT_TICK = 18;
+	private static final int HIT_TICK = 28;
 	private static final float SCALE = 3.3f;
 	private static final float HALF = ShahedModel.LENGTH * SCALE * 0.5f;
 
@@ -30,6 +30,8 @@ final class ShahedFx implements DeathFx.Fx {
 	private final float startYaw;
 	private final long startTick, startMs;
 	private ExplosionFx boom;
+	private boolean revived = false;
+	private boolean reviveFailed = false;
 
 	ShahedFx(ClientLevel level, Mob mob, long tick, long now) {
 		this.mob = mob;
@@ -110,6 +112,14 @@ final class ShahedFx implements DeathFx.Fx {
 		if (boom == null) {
 			updateTarget();
 			updateDir();
+			if (mob.isRemoved() && !revived && !reviveFailed) {
+				// сервер убрал тело (примерно через секунду после смерти): возвращаем моба в мир на клиенте
+				reviveFailed = !reviveMob();
+			}
+			if (mob.isRemoved() && reviveFailed) {
+				// вернуть не удалось: не летим вхолостую, бомба сразу попадает в то место, где стоял моб
+				k = HIT_TICK;
+			}
 			if (!mob.isRemoved()) {
 				// моб "ещё жив": не падает и не умирает, пока в него не врежется бомба
 				mob.deathTime = 0;
@@ -138,7 +148,9 @@ final class ShahedFx implements DeathFx.Fx {
 			if (k >= HIT_TICK) {
 				DeathFx.PROTECTED.remove(mob.getId());
 				boom = new ExplosionFx(level, tx, ty, tz, groundBelow(), 1.3f, true, true, now);
-				if (!mob.isRemoved()) {
+				if (revived && !mob.isRemoved()) {
+					mob.discard();
+				} else if (!mob.isRemoved()) {
 					AttributeInstance scale = mob.getAttribute(Attributes.SCALE);
 					if (scale != null) {
 						scale.setBaseValue(0.0625);
@@ -147,6 +159,43 @@ final class ShahedFx implements DeathFx.Fx {
 			}
 		} else {
 			boom.tick(level, now);
+		}
+	}
+
+	/** Возвращает убранного сервером моба обратно на клиентский уровень (через рефлексию, чтобы не зависеть от версии игры). */
+	private boolean reviveMob() {
+		try {
+			java.lang.reflect.Method unset = null;
+			for (Class<?> c = mob.getClass(); c != null && unset == null; c = c.getSuperclass()) {
+				try {
+					unset = c.getDeclaredMethod("unsetRemoved");
+				} catch (NoSuchMethodException ignored) {
+					// ищем выше по иерархии
+				}
+			}
+			if (unset == null) {
+				return false;
+			}
+			unset.setAccessible(true);
+			unset.invoke(mob);
+			java.lang.reflect.Method add = null;
+			for (java.lang.reflect.Method m : level.getClass().getMethods()) {
+				if (m.getName().equals("addEntity") && m.getParameterCount() == 1
+						&& m.getParameterTypes()[0].isAssignableFrom(mob.getClass())) {
+					add = m;
+					break;
+				}
+			}
+			if (add == null) {
+				return false;
+			}
+			add.invoke(level, mob);
+			mob.deathTime = 0;
+			mob.setHealth(1.0f);
+			revived = !mob.isRemoved();
+			return revived;
+		} catch (Throwable t) {
+			return false;
 		}
 	}
 

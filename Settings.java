@@ -65,6 +65,35 @@ final class Settings {
 		}
 	}
 
+	enum HitFx {
+		OFF("Выкл"), PHOTO("Неон: звёзды и кольцо"), SPARKS("Неоновые искры"), CUBES("Неоновые кубики"),
+		SPIRAL("Неоновая спираль"), WAVES("Неоновые волны");
+		final String label;
+
+		HitFx(String label) {
+			this.label = label;
+		}
+	}
+
+	enum BlockOutline {
+		OFF("Выкл"), LINES("Неоновая рамка"), GLOW("Свечение"), CORNERS("Уголки"), FILL("Стеклянные грани"), DOTS("Бегущие огни");
+		final String label;
+
+		BlockOutline(String label) {
+			this.label = label;
+		}
+	}
+
+	enum AirFx {
+		OFF("Выкл"), CRYSTALS("Кристаллы-контуры (как на видео)"), CUBES("Кубики-контуры"), STARS("Звёзды"),
+		FIREFLIES("Светлячки"), SNOW("Снег"), EMBERS("Искры вверх");
+		final String label;
+
+		AirFx(String label) {
+			this.label = label;
+		}
+	}
+
 	static final String[] COLOR_NAMES = {
 		"Красный", "Оранжевый", "Жёлтый", "Зелёный", "Голубой", "Синий", "Фиолетовый", "Розовый", "Белый", "Радужный"
 	};
@@ -105,6 +134,25 @@ final class Settings {
 	static int markColor = 4;
 	static int markSeconds = 2;
 	static final int[] MARK_SECONDS = {1, 2, 3, 5};
+	static HitFx hitFx = HitFx.PHOTO;
+	static int hitFxColor = 3;
+	/** Размер блока здоровья: 0 мини, 1 малый, 2 обычный. */
+	static int hpSize = 1;
+	static final String[] HP_SIZE_NAMES = {"Мини", "Малый", "Обычный"};
+	/** Прозрачные мечи (переключает предметную модель через скрытую клавишу). */
+	static boolean glassSword = true;
+	// обводка блока, на который смотрите
+	static BlockOutline blockOutline = BlockOutline.LINES;
+	static int blockOutlineColor = 9;
+	static int outlineWidth = 1;
+	static final String[] WIDTH_NAMES = {"Тонкая", "Средняя", "Толстая"};
+	// частицы в воздухе
+	static AirFx airFx = AirFx.OFF;
+	static int airColor = 6;
+	static int airAmount = 1;
+	static int airSize = 1;
+	static final String[] AMOUNT_NAMES = {"Мало", "Средне", "Много"};
+	static final String[] AIRSIZE_NAMES = {"Маленькие", "Средние", "Крупные"};
 	// эмоции: битовая маска включённых в колесо (8 эмоций)
 	static int emoteMask = 0xFF;
 	// графика: 0 низкое, 1 среднее, 2 высокое
@@ -206,6 +254,17 @@ final class Settings {
 		markColor = (int) flt(p, "markColor", markColor);
 		markSeconds = (int) flt(p, "markSeconds", markSeconds);
 		emoteMask = (int) flt(p, "emoteMask", emoteMask);
+		hitFx = enumOf(HitFx.values(), p.getProperty("hitFx"), hitFx);
+		hitFxColor = (int) flt(p, "hitFxColor", hitFxColor);
+		hpSize = Math.max(0, Math.min(2, (int) flt(p, "hpSize", hpSize)));
+		glassSword = bool(p, "glassSword", glassSword);
+		blockOutline = enumOf(BlockOutline.values(), p.getProperty("blockOutline"), blockOutline);
+		blockOutlineColor = (int) flt(p, "blockOutlineColor", blockOutlineColor);
+		outlineWidth = Math.max(0, Math.min(2, (int) flt(p, "outlineWidth", outlineWidth)));
+		airFx = enumOf(AirFx.values(), p.getProperty("airFx"), airFx);
+		airColor = (int) flt(p, "airColor", airColor);
+		airAmount = Math.max(0, Math.min(2, (int) flt(p, "airAmount", airAmount)));
+		airSize = Math.max(0, Math.min(2, (int) flt(p, "airSize", airSize)));
 		save();
 	}
 
@@ -237,6 +296,17 @@ final class Settings {
 		p.setProperty("markColor", String.valueOf(markColor));
 		p.setProperty("markSeconds", String.valueOf(markSeconds));
 		p.setProperty("emoteMask", String.valueOf(emoteMask));
+		p.setProperty("hitFx", hitFx.name());
+		p.setProperty("hitFxColor", String.valueOf(hitFxColor));
+		p.setProperty("hpSize", String.valueOf(hpSize));
+		p.setProperty("glassSword", String.valueOf(glassSword));
+		p.setProperty("blockOutline", blockOutline.name());
+		p.setProperty("blockOutlineColor", String.valueOf(blockOutlineColor));
+		p.setProperty("outlineWidth", String.valueOf(outlineWidth));
+		p.setProperty("airFx", airFx.name());
+		p.setProperty("airColor", String.valueOf(airColor));
+		p.setProperty("airAmount", String.valueOf(airAmount));
+		p.setProperty("airSize", String.valueOf(airSize));
 		try (OutputStream os = Files.newOutputStream(file())) {
 			p.store(os, "Black Hole Death. Меню настроек открывается клавишей I");
 		} catch (IOException ignored) {

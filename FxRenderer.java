@@ -32,6 +32,8 @@ final class FxRenderer {
 		Backpack.render(g, now, cam, mc);
 		JumpFx.render(g, now);
 		Emotes.render(g, now, cam, mc);
+		AirFx.render(g, now, cam, mc);
 		Pvp.render(g, now, cam, mc);
+		BlockOutline.render(g, now, cam, mc);
 	}
 }

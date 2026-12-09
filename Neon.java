@@ -35,11 +35,21 @@ final class Neon {
 	static void panel(GuiGraphicsExtractor g, int x, int y, int w, int h, int accent) {
 		rrect(g, x - 2, y - 2, w + 4, h + 4, 6, withAlpha(accent, 38));
 		rrect(g, x - 1, y - 1, w + 2, h + 2, 5, withAlpha(accent, 150));
-		rrect(g, x, y, w, h, 4, BG);
+		rrect(g, x, y, w, h, 4, withAlpha(BG, 255));
 	}
 
+	/** Общая прозрачность интерфейса (для плавного появления меню). 1 = обычная. */
+	static float fade = 1f;
+
 	static int withAlpha(int c, int a) {
-		return (a << 24) | (c & 0xFFFFFF);
+		int aa = Math.round(a * fade);
+		return (Math.max(0, Math.min(255, aa)) << 24) | (c & 0xFFFFFF);
+	}
+
+	/** Умножает альфа-канал цвета на k. */
+	static int mulA(int c, float k) {
+		int a = Math.round(((c >>> 24) & 255) * k * fade);
+		return (Math.max(0, Math.min(255, a)) << 24) | (c & 0xFFFFFF);
 	}
 
 	/** Цвет RGB из настроек (индекс цвета, яркость) в виде ARGB. */

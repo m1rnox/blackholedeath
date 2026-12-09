@@ -33,7 +33,14 @@ public class BlackHoleDeathClient implements ClientModInitializer {
 		KeyMapping emoteKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.blackholedeath.emote", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, category));
 
-		ClientTickEvents.END_CLIENT_TICK.register(mc -> onTick(mc, settingsKey, emoteKey));
+		// скрытая клавиша: мод сам "нажимает" её, когда включён прозрачный меч (читает модель предмета)
+		KeyMapping glassKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.blackholedeath.glass", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, category));
+
+		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+			glassKey.setDown(Settings.glassSword);
+			onTick(mc, settingsKey, emoteKey);
+		});
 		LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN.register(FxRenderer::render);
 		HudElementRegistry.addFirst(Identifier.fromNamespaceAndPath(MOD_ID, "screen_fx"), ScreenOverlay::extract);
 	}

@@ -26,7 +26,7 @@ final class SkinModels {
 	}
 
 	static void render(Gfx g, long now, Vec3 cam, Minecraft mc) {
-		if (Settings.skin == Settings.Skin.NONE || Emotes.active() || mc.player == null || !Tracker.PLAYER.init) {
+		if (Settings.skin == Settings.Skin.NONE || mc.player == null || !Tracker.PLAYER.init) {
 			return;
 		}
 		float a = Tracker.alpha(now);
@@ -48,8 +48,15 @@ final class SkinModels {
 		float oldAmbient = g.ambient;
 		g.ambient = 0.55f;
 		g.push();
-		g.world(px, py + bob, pz);
-		g.rotY(-(float) Math.toRadians(Tracker.bodyYaw));
+		boolean dance = Emotes.active();
+		if (dance) {
+			Emotes.prepare(now);
+		}
+		g.world(px, py + bob + (dance ? Emotes.P[0] : 0f), pz);
+		g.rotY(-(float) Math.toRadians(Tracker.bodyYaw) + (dance ? Emotes.P[1] : 0f));
+		if (dance) {
+			Emotes.bodyLean(g);
+		}
 		float hr = -(float) Math.toRadians(headRel);
 		float hp = (float) Math.toRadians(pitch);
 		switch (Settings.skin) {
@@ -61,6 +68,51 @@ final class SkinModels {
 		}
 		g.pop();
 		g.ambient = oldAmbient;
+	}
+
+
+	// ------------------------------------------------------------------ позы для эмоций
+
+	/** Нога: при ходьбе обычный шаг, при танце поза эмоции (если игрок стоит). */
+	static void leg(Gfx g, int side, float swing) {
+		if (Emotes.active() && !Emotes.walking) {
+			int o = side < 0 ? 11 : 13;
+			g.rotZ(side * Emotes.P[o + 1]);
+			g.rotX(Emotes.P[o]);
+		} else {
+			g.rotX(side * swing);
+		}
+	}
+
+	/** Плечо: обычный взмах при ходьбе или поза эмоции. oldZ: стандартный отвод руки в сторону. */
+	static void shoulder(Gfx g, int side, float swing, float oldZ) {
+		if (Emotes.active()) {
+			int o = side < 0 ? 7 : 9;
+			g.rotZ(side * Emotes.P[o + 1]);
+			g.rotX(Emotes.P[o]);
+		} else {
+			g.rotX(-side * swing);
+			g.rotZ(side * oldZ);
+		}
+	}
+
+	/** Сгиб локтя (вызывать после translate в точку локтя). */
+	static void elbow(Gfx g, int side) {
+		if (Emotes.active()) {
+			g.rotX(-Emotes.P[side < 0 ? 15 : 16]);
+		}
+	}
+
+	/** Голова: взгляд игрока плюс движение эмоции. */
+	static void head(Gfx g, float yaw, float pitch) {
+		if (Emotes.active()) {
+			g.rotY(yaw + Emotes.P[4]);
+			g.rotZ(Emotes.P[5]);
+			g.rotX(pitch * 0.3f + Emotes.P[6]);
+		} else {
+			g.rotY(yaw);
+			g.rotX(pitch);
+		}
 	}
 
 	// ------------------------------------------------------------------ кубики с "пикселями"
@@ -129,7 +181,7 @@ final class SkinModels {
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
 			g.translate(side * 0.18f, 0.92f, 0f);
-			g.rotX(side * swing);
+			leg(g, side, swing);
 			pb(g, 0f, -0.36f, 0f, 0.28f, 0.72f, 0.3f, pants, 0.12f, 10 + side);
 			pb(g, 0f, -0.2f, 0f, 0.29f, 0.04f, 0.31f, pantsD, 0f, 0);
 			pb(g, 0f, -0.82f, 0.06f, 0.32f, 0.22f, 0.44f, boot, 0.1f, 20 + side);
@@ -148,19 +200,20 @@ final class SkinModels {
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
 			g.translate(side * 0.6f, 1.64f, 0f);
-			g.rotX(-side * swing);
-			g.rotZ(side * 0.05f);
-			pb(g, 0f, -0.36f, 0f, 0.36f, 0.74f, 0.38f, shirt, 0.1f, 40 + side);
-			pb(g, 0f, -0.72f, 0f, 0.39f, 0.1f, 0.41f, shirtD, 0.06f, 50);
-			pb(g, 0f, -0.86f, 0f, 0.3f, 0.2f, 0.32f, skin, 0.12f, 60 + side);
+			shoulder(g, side, swing, 0.05f);
+			pb(g, 0f, -0.18f, 0f, 0.36f, 0.36f, 0.38f, shirt, 0.1f, 40 + side);
+			g.translate(0f, -0.36f, 0f);
+			elbow(g, side);
+			pb(g, 0f, -0.19f, 0f, 0.36f, 0.38f, 0.38f, shirt, 0.1f, 42 + side);
+			pb(g, 0f, -0.36f, 0f, 0.39f, 0.1f, 0.41f, shirtD, 0.06f, 50);
+			pb(g, 0f, -0.5f, 0f, 0.3f, 0.2f, 0.32f, skin, 0.12f, 60 + side);
 			g.pop();
 		}
 		// шея и голова
 		pb(g, 0f, 1.74f, 0f, 0.3f, 0.12f, 0.3f, skinD, 0.1f, 6);
 		g.push();
 		g.translate(0f, 1.78f, 0f);
-		g.rotY(headYaw);
-		g.rotX(headPitch);
+		head(g, headYaw, headPitch);
 		pb(g, 0f, 0.3f, 0f, 0.66f, 0.6f, 0.62f, skin, 0.14f, 7);
 		pb(g, 0f, 0.12f, 0.08f, 0.6f, 0.2f, 0.58f, skin, 0.14f, 8);
 		// нависающая бровь и глаза
@@ -204,7 +257,7 @@ final class SkinModels {
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
 			g.translate(side * 0.09f, 0.06f, 0.06f);
-			g.rotX(side * swing * 0.6f);
+			leg(g, side, swing * 0.6f);
 			pb(g, 0f, 0f, 0.04f, 0.12f, 0.07f, 0.2f, skin, 0.1f, 90 + side);
 			g.pop();
 		}
@@ -217,21 +270,27 @@ final class SkinModels {
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
 			g.translate(side * 0.22f, 0.6f, 0.02f);
-			if (side < 0) {
-				g.rotX(-1.0f + Gfx.fsin(t * 2f) * 0.08f);
+			if (Emotes.active()) {
+				shoulder(g, side, swing, 0f);
 			} else {
-				g.rotX(-swing * 0.8f - 0.25f);
+				if (side < 0) {
+					g.rotX(-1.0f + Gfx.fsin(t * 2f) * 0.08f);
+				} else {
+					g.rotX(-swing * 0.8f - 0.25f);
+				}
+				g.rotZ(side * 0.25f);
 			}
-			g.rotZ(side * 0.25f);
-			pb(g, 0f, -0.1f, 0f, 0.11f, 0.26f, 0.11f, robe, 0.1f, 95 + side);
-			pb(g, 0f, -0.27f, 0f, 0.1f, 0.1f, 0.1f, skin, 0.1f, 97 + side);
+			pb(g, 0f, -0.06f, 0f, 0.11f, 0.12f, 0.11f, robe, 0.1f, 95 + side);
+			g.translate(0f, -0.12f, 0f);
+			elbow(g, side);
+			pb(g, 0f, -0.07f, 0f, 0.11f, 0.14f, 0.11f, robe, 0.1f, 99 + side);
+			pb(g, 0f, -0.15f, 0f, 0.1f, 0.1f, 0.1f, skin, 0.1f, 97 + side);
 			g.pop();
 		}
 		// голова
 		g.push();
 		g.translate(0f, 0.98f, 0f);
-		g.rotY(headYaw);
-		g.rotX(headPitch);
+		head(g, headYaw, headPitch);
 		pb(g, 0f, 0f, 0f, 0.54f, 0.46f, 0.48f, skin, 0.12f, 100);
 		pb(g, 0f, 0.25f, 0f, 0.44f, 0.05f, 0.4f, skinL, 0.1f, 101);
 		for (int i = -1; i <= 1; i++) {
@@ -268,7 +327,7 @@ final class SkinModels {
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
 			g.translate(side * 0.12f, 0.3f, 0f);
-			g.rotX(side * swing);
+			leg(g, side, swing);
 			pb(g, 0f, -0.1f, 0f, 0.17f, 0.22f, 0.19f, blue, 0.1f, 120 + side);
 			pb(g, 0f, -0.25f, 0.04f, 0.21f, 0.1f, 0.3f, black, 0f, 0);
 			g.pop();
@@ -286,17 +345,18 @@ final class SkinModels {
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
 			g.translate(side * 0.31f, 0.86f, 0f);
-			g.rotX(-side * swing);
-			g.rotZ(side * 0.35f);
-			pb(g, 0f, -0.14f, 0f, 0.09f, 0.3f, 0.09f, yellow, 0.08f, 127 + side);
-			pb(g, 0f, -0.33f, 0f, 0.15f, 0.14f, 0.15f, black, 0f, 0);
+			shoulder(g, side, swing, 0.35f);
+			pb(g, 0f, -0.075f, 0f, 0.09f, 0.15f, 0.09f, yellow, 0.08f, 127 + side);
+			g.translate(0f, -0.15f, 0f);
+			elbow(g, side);
+			pb(g, 0f, -0.075f, 0f, 0.09f, 0.15f, 0.09f, yellow, 0.08f, 129 + side);
+			pb(g, 0f, -0.18f, 0f, 0.15f, 0.14f, 0.15f, black, 0f, 0);
 			g.pop();
 		}
 		// голова: очки с белыми глазами, волосы
 		g.push();
 		g.translate(0f, 1.04f, 0f);
-		g.rotY(headYaw);
-		g.rotX(headPitch);
+		head(g, headYaw, headPitch);
 		pb(g, 0f, 0f, 0f, 0.5f, 0.5f, 0.46f, yellow, 0.1f, 130);
 		pb(g, 0f, 0.28f, 0f, 0.42f, 0.08f, 0.38f, yellow, 0.1f, 131);
 		pb(g, 0f, 0.06f, 0f, 0.53f, 0.08f, 0.49f, black, 0f, 0);
@@ -332,7 +392,7 @@ final class SkinModels {
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
 			g.translate(side * 0.15f, 0.46f, 0f);
-			g.rotX(side * swing);
+			leg(g, side, swing);
 			pb(g, 0f, -0.14f, 0f, 0.2f, 0.28f, 0.22f, metal, 0.08f, 400 + side);
 			pb(g, 0f, -0.34f, 0.04f, 0.24f, 0.14f, 0.34f, metalD, 0.06f, 410 + side);
 			g.pop();
@@ -347,17 +407,18 @@ final class SkinModels {
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
 			g.translate(side * 0.4f, 0.98f, 0f);
-			g.rotX(-side * swing);
-			g.rotZ(side * 0.12f);
-			pb(g, 0f, -0.18f, 0f, 0.12f, 0.36f, 0.12f, metal, 0.08f, 404 + side);
-			pb(g, 0f, -0.42f, 0f, 0.18f, 0.16f, 0.18f, body, 0.08f, 406 + side);
+			shoulder(g, side, swing, 0.12f);
+			pb(g, 0f, -0.09f, 0f, 0.12f, 0.18f, 0.12f, metal, 0.08f, 404 + side);
+			g.translate(0f, -0.18f, 0f);
+			elbow(g, side);
+			pb(g, 0f, -0.09f, 0f, 0.12f, 0.18f, 0.12f, metal, 0.08f, 408 + side);
+			pb(g, 0f, -0.24f, 0f, 0.18f, 0.16f, 0.18f, body, 0.08f, 406 + side);
 			g.pop();
 		}
 		// голова: широкая с тёмным визором и большими глазами
 		g.push();
 		g.translate(0f, 1.18f, 0f);
-		g.rotY(headYaw);
-		g.rotX(headPitch);
+		head(g, headYaw, headPitch);
 		pb(g, 0f, 0.22f, 0f, 0.74f, 0.52f, 0.56f, body, 0.1f, 410);
 		pb(g, 0f, 0.5f, 0f, 0.62f, 0.08f, 0.46f, bodyL, 0.08f, 411);
 		pb(g, 0f, 0.2f, 0.27f, 0.62f, 0.3f, 0.06f, visor, 0.04f, 412);

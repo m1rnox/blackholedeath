@@ -1,6 +1,7 @@
 {
  "key.category.blackholedeath.main": "Black Hole Death",
  "key.blackholedeath.emote": "Колесо эмоций (удерживать)",
+ "key.blackholedeath.glass": "Переключатель прозрачного меча (не назначать)",
  "key.blackholedeath.settings": "Открыть настройки эффектов",
  "subtitles.blackholedeath.explosion": "Explosion",
  "subtitles.blackholedeath.explosion_air": "Explosion air",

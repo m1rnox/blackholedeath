@@ -1,43 +1,43 @@
 name: build2
 on:
   push:
-  pull_request:
   workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     steps:
-      - name: checkout repository
-        uses: actions/checkout@v6
-      - name: put files into folders
-        run: |
-          mkdir -p src/main/java/com/blackholedeath
-          mkdir -p src/main/resources/assets/blackholedeath/sounds
-          mkdir -p src/main/resources/assets/blackholedeath/lang
-          mkdir -p src/main/resources/assets/minecraft/textures/item
-          mkdir -p gradle/wrapper
-          for f in *.java; do [ -f "$f" ] && mv "$f" src/main/java/com/blackholedeath/; done
-          for f in *.ogg; do [ -f "$f" ] && mv "$f" src/main/resources/assets/blackholedeath/sounds/; done
-          for f in *_sword.png; do [ -f "$f" ] && mv "$f" src/main/resources/assets/minecraft/textures/item/; done
-          [ -f sounds.json ] && mv sounds.json src/main/resources/assets/blackholedeath/
-          [ -f en_us.json ] && mv en_us.json src/main/resources/assets/blackholedeath/lang/
-          [ -f ru_ru.json ] && mv ru_ru.json src/main/resources/assets/blackholedeath/lang/
-          [ -f fabric.mod.json ] && mv fabric.mod.json src/main/resources/
-          [ -f gradle-wrapper.jar ] && mv gradle-wrapper.jar gradle/wrapper/
-          [ -f gradle-wrapper.properties ] && mv gradle-wrapper.properties gradle/wrapper/
-          true
-      - name: setup jdk
-        uses: actions/setup-java@v5
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
         with:
           java-version: '25'
           distribution: 'microsoft'
-      - name: make gradle wrapper executable
-        run: chmod +x ./gradlew
-      - name: build
-        run: ./gradlew build
-      - name: upload mod jar
-        uses: actions/upload-artifact@v7
+      - name: put files into folders
+        run: |
+          shopt -s nullglob
+          J=src/main/java/com/blackholedeath
+          R=src/main/resources
+          A=$R/assets/blackholedeath
+          mkdir -p $J $A/sounds $A/lang $A/textures/item $A/models/item $R/assets/minecraft/items gradle/wrapper
+          for f in *.java; do mv "$f" $J/; done
+          for f in *.ogg; do mv "$f" $A/sounds/; done
+          for f in glass_*.png; do mv "$f" $A/textures/item/; done
+          for f in glass_*.json; do mv "$f" $A/models/item/; done
+          for f in *_sword.json; do mv "$f" $R/assets/minecraft/items/; done
+          [ -f sounds.json ] && mv sounds.json $A/
+          [ -f en_us.json ] && mv en_us.json $A/lang/
+          [ -f ru_ru.json ] && mv ru_ru.json $A/lang/
+          [ -f fabric.mod.json ] && mv fabric.mod.json $R/
+          [ -f gradle-wrapper.jar ] && mv gradle-wrapper.jar gradle/wrapper/
+          [ -f gradle-wrapper.properties ] && mv gradle-wrapper.properties gradle/wrapper/
+          find src -type f | wc -l
+      - run: chmod +x ./gradlew
+      - run: ./gradlew build
+      - name: show jar contents
+        run: |
+          ls -l build/libs
+          unzip -l build/libs/blackholedeath-*[0-9].jar | tail -n 70
+      - uses: actions/upload-artifact@v7
         with:
           name: blackholedeath-jar
           path: |
