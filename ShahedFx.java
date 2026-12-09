@@ -12,7 +12,7 @@ import net.minecraft.world.phys.Vec3;
 
 /** Игровой эффект: с неба падает бомба с треугольным крылом, моб оборачивается на неё, затем взрыв и огонь. */
 final class ShahedFx implements DeathFx.Fx {
-	private static final int HIT_TICK = 19;
+	private static final int HIT_TICK = 56;
 
 	private final Mob mob;
 	private final double gx, gy, gz;
@@ -21,6 +21,8 @@ final class ShahedFx implements DeathFx.Fx {
 	private final float lookYaw;
 	private final long startTick, startMs;
 	private ExplosionFx boom;
+	private boolean whistled;
+	private final float startYaw;
 
 	ShahedFx(ClientLevel level, Mob mob, long tick, long now) {
 		this.mob = mob;
@@ -31,9 +33,9 @@ final class ShahedFx implements DeathFx.Fx {
 		this.gz = mob.getZ();
 		Random rnd = new Random(mob.getId() * 31L);
 		double ang = rnd.nextDouble() * Math.PI * 2.0;
-		this.sx = gx + Math.cos(ang) * 7.0;
-		this.sz = gz + Math.sin(ang) * 7.0;
-		this.sy = gy + 38.0;
+		this.sx = gx + Math.cos(ang) * 12.0;
+		this.sz = gz + Math.sin(ang) * 12.0;
+		this.sy = gy + 46.0;
 		double vx = gx - sx, vy = gy - sy, vz = gz - sz;
 		double len = Math.sqrt(vx * vx + vy * vy + vz * vz);
 		this.dx = (float) (vx / len);
@@ -41,14 +43,14 @@ final class ShahedFx implements DeathFx.Fx {
 		this.dz = (float) (vz / len);
 		// моб оборачивается в сторону, откуда летит бомба
 		this.lookYaw = (float) Math.toDegrees(Math.atan2(-(sx - gx), (sz - gz)));
-		// бомба слышна за секунду до удара: двигатель и свист падения
+		// двигатель слышен сразу, свист падения - за секунду до удара
 		Sounds.play(level, Sounds.SHAHED_ENGINE, sx, sy, sz, 6.0f, 1.0f);
-		Sounds.play(level, Sounds.BOMB_WHISTLE, gx, gy + 6.0, gz, 6.0f, 1.0f);
+		this.startYaw = mob.getYRot();
 	}
 
 	private double progress(long now) {
 		double t = Gfx.clamp01((now - startMs) / (HIT_TICK * 50f));
-		return Math.pow(t, 1.7);
+		return Math.pow(t, 1.15);
 	}
 
 	@Override
@@ -66,23 +68,35 @@ final class ShahedFx implements DeathFx.Fx {
 		int k = (int) (tick - startTick);
 		if (boom == null) {
 			if (!mob.isRemoved()) {
-				mob.setYRot(lookYaw);
-				mob.setYBodyRot(lookYaw);
-				mob.setYHeadRot(lookYaw);
-				mob.setXRot(-55f);
+				// плавно разворачиваемся к бомбе и поднимаем взгляд вслед за ней
+				float diff = lookYaw - startYaw;
+				diff -= 360f * (float) Math.floor((diff + 180f) / 360f);
+				float yaw = startYaw + diff * Gfx.smooth((now - startMs) / 450f);
+				double pp = progress(now);
+				double hd = Math.hypot((sx - gx) * (1.0 - pp), (sz - gz) * (1.0 - pp)) + 0.5;
+				float pitch = (float) -Math.toDegrees(Math.atan2((sy - gy) * (1.0 - pp) - 1.0, hd));
+				mob.setYRot(yaw);
+				mob.setYBodyRot(yaw);
+				mob.setYHeadRot(yaw);
+				mob.setXRot(Math.max(-80f, Math.min(10f, pitch)));
+			}
+			if (!whistled && k >= HIT_TICK - 20) {
+				whistled = true;
+				Sounds.play(level, Sounds.BOMB_WHISTLE, gx, gy + 6.0, gz, 6.0f, 1.0f);
 			}
 			// шлейф дыма за бомбой
 			double p = progress(now);
 			double bx = sx + (gx - sx) * p, by = sy + (gy - sy) * p, bz = sz + (gz - sz) * p;
 			ThreadLocalRandom rnd = ThreadLocalRandom.current();
-			for (int i = 0; i < 3; i++) {
+			int puffs = Math.max(1, Math.round(3 * Settings.particles()));
+			for (int i = 0; i < puffs; i++) {
 				level.addParticle(ParticleTypes.SMOKE, bx - dx * 1.6 + (rnd.nextDouble() - 0.5) * 0.3,
 						by - dy * 1.6, bz - dz * 1.6 + (rnd.nextDouble() - 0.5) * 0.3, 0, 0.02, 0);
 			}
 			level.addParticle(ParticleTypes.FLAME, bx - dx * 1.8, by - dy * 1.8, bz - dz * 1.8, 0, 0, 0);
 
 			if (k >= HIT_TICK) {
-				boom = new ExplosionFx(level, gx, gy + 0.3, gz, gy, 2.2f, true, true, now);
+				boom = new ExplosionFx(level, gx, gy + 0.3, gz, gy, 1.3f, true, true, now);
 				if (!mob.isRemoved()) {
 					AttributeInstance scale = mob.getAttribute(Attributes.SCALE);
 					if (scale != null) {
@@ -108,18 +122,18 @@ final class ShahedFx implements DeathFx.Fx {
 	/** Объёмная модель: дельта-крыло, боевая часть, двигатель с оребрением, пропеллер, надпись A146. */
 	private void drawBomb(Gfx g, long now, double bx, double by, double bz) {
 		float oldAmbient = g.ambient;
-		g.ambient = 0.45f;
+		g.ambient = 0.6f;
 		g.push();
 		g.world(bx, by, bz);
 		g.rotY((float) Math.atan2(dx, dz));
 		g.rotX(-(float) Math.asin(dy));
-		g.scale(1.25f, 1.25f, 1.25f);
+		g.scale(1.6f, 1.6f, 1.6f);
 
 		final float L = 3.2f, W = 2.7f;
-		int wTop = Gfx.argb(255, 176, 181, 186), wTop2 = Gfx.argb(255, 160, 165, 171);
-		int wSide = Gfx.argb(255, 128, 133, 138), wBot = Gfx.argb(255, 104, 108, 113);
-		int panel = Gfx.argb(255, 86, 90, 95), screw = Gfx.argb(255, 60, 63, 67);
-		int metal = Gfx.argb(255, 120, 124, 128), dark = Gfx.argb(255, 38, 40, 43);
+		int wTop = Gfx.argb(255, 74, 78, 82), wTop2 = Gfx.argb(255, 62, 66, 70);
+		int wSide = Gfx.argb(255, 52, 55, 58), wBot = Gfx.argb(255, 40, 42, 45);
+		int panel = Gfx.argb(255, 40, 42, 46), screw = Gfx.argb(255, 28, 30, 33);
+		int metal = Gfx.argb(255, 70, 73, 77), dark = Gfx.argb(255, 22, 23, 25);
 
 		float[][] delta = {{0f, L * 0.42f}, {-W / 2f, -L * 0.38f}, {-W * 0.2f, -L * 0.45f}, {W * 0.2f, -L * 0.45f}, {W / 2f, -L * 0.38f}};
 		// нижняя и верхняя пластины крыла (двойной профиль)
@@ -172,20 +186,20 @@ final class ShahedFx implements DeathFx.Fx {
 		g.push();
 		g.translate(0.62f, 0.072f, -0.55f);
 		g.rotY(Gfx.PI);
-		label(g, "A146", 0.085f, Gfx.argb(255, 235, 235, 235));
+		label(g, "A146", 0.085f, Gfx.argb(255, 170, 170, 170));
 		g.pop();
 
 		// фюзеляж: обтекаемый корпус вдоль оси
 		g.push();
 		g.translate(0f, 0.08f, -0.05f);
-		g.sphere(0.2f, 0.17f, 1.25f, Gfx.argb(255, 168, 173, 178), 18, 32, true);
+		g.sphere(0.2f, 0.17f, 1.25f, Gfx.argb(255, 60, 64, 68), 18, 32, true);
 		g.pop();
 
 		// боевая часть и обтекатель (нос)
 		g.push();
 		g.translate(0f, 0.075f, 0.55f);
 		g.rotX(Gfx.PI / 2f);
-		g.cylinder(0.215f, 0.215f, 0.9f, 28, Gfx.argb(255, 138, 143, 148), true, false);
+		g.cylinder(0.215f, 0.215f, 0.9f, 28, Gfx.argb(255, 50, 54, 58), true, false);
 		g.push();
 		g.translate(0f, 0.18f, 0f);
 		g.cylinder(0.222f, 0.222f, 0.09f, 28, Gfx.argb(255, 150, 40, 34), true, false);
@@ -194,14 +208,14 @@ final class ShahedFx implements DeathFx.Fx {
 		g.pop();
 		g.push();
 		g.translate(0f, 0.9f, 0f);
-		g.sphere(0.215f, 0.62f, 0.215f, Gfx.argb(255, 128, 134, 139), 20, 28, true);
+		g.sphere(0.215f, 0.62f, 0.215f, Gfx.argb(255, 46, 50, 54), 20, 28, true);
 		g.pop();
 		g.pop();
 
 		// воздухозаборник и двигатель
 		g.push();
 		g.translate(0f, 0.2f, -1.15f);
-		g.sphere(0.17f, 0.12f, 0.42f, Gfx.argb(255, 150, 154, 158), 12, 20, true);
+		g.sphere(0.17f, 0.12f, 0.42f, Gfx.argb(255, 66, 69, 73), 12, 20, true);
 		g.pop();
 		// головки цилиндров двигателя с оребрением
 		for (int side = -1; side <= 1; side += 2) {
@@ -236,12 +250,12 @@ final class ShahedFx implements DeathFx.Fx {
 			g.push();
 			g.rotZ(Gfx.PI / 2f);
 			g.prism(new float[][] {{-0.02f, 0.32f}, {-0.02f, -0.5f}, {0.5f, -0.38f}, {0.5f, -0.05f}}, -0.03f, 0.03f,
-					Gfx.argb(255, 170, 175, 180), Gfx.argb(255, 120, 125, 130), Gfx.argb(255, 150, 155, 160));
+					Gfx.argb(255, 74, 78, 82), Gfx.argb(255, 50, 53, 56), Gfx.argb(255, 62, 66, 70));
 			g.pop();
 			g.push();
 			g.rotZ(Gfx.PI / 2f);
 			g.prism(new float[][] {{-0.02f, 0.2f}, {-0.02f, -0.45f}, {-0.36f, -0.34f}, {-0.36f, 0.02f}}, -0.03f, 0.03f,
-					Gfx.argb(255, 170, 175, 180), Gfx.argb(255, 120, 125, 130), Gfx.argb(255, 150, 155, 160));
+					Gfx.argb(255, 74, 78, 82), Gfx.argb(255, 50, 53, 56), Gfx.argb(255, 62, 66, 70));
 			g.pop();
 			g.push();
 			g.translate(side * 0.0f, 0.34f, -0.34f);

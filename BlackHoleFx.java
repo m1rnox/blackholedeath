@@ -76,12 +76,10 @@ final class BlackHoleFx implements DeathFx.Fx {
 		this.y = mob.getY() + height * 0.5 + radius * 0.2;
 		this.z = mob.getZ() + dirz * offset;
 
-		int hash = mob.getType().getDescriptionId().hashCode();
-		float hue = ((hash & 0x7fffffff) % 360) / 360f;
-		int[] tint = Gfx.hsvToRgb(hue, 0.7f, 1.0f);
-		this.tintR = tint[0];
-		this.tintG = tint[1];
-		this.tintB = tint[2];
+		// дыра строго чёрно-белая
+		this.tintR = 255;
+		this.tintG = 255;
+		this.tintB = 255;
 
 		this.sx = mob.getX();
 		this.sy = mob.getY();
@@ -248,8 +246,8 @@ final class BlackHoleFx implements DeathFx.Fx {
 
 			// 1. Абсолютно чёрный горизонт событий и очень тёмные оболочки
 			g.sphere(r, r, r, 0xFF000000, 20, 36, false);
-			g.sphere(r * 1.04f, r * 1.04f, r * 1.04f, Gfx.argb(Math.round(110 * size), 4, 0, 10), 12, 22, false);
-			g.sphere(r * 1.10f, r * 1.10f, r * 1.10f, Gfx.argb(Math.round(50 * size), 18, 0, 36), 12, 22, false);
+			g.sphere(r * 1.04f, r * 1.04f, r * 1.04f, Gfx.argb(Math.round(110 * size), 4, 4, 4), 12, 22, false);
+			g.sphere(r * 1.10f, r * 1.10f, r * 1.10f, Gfx.argb(Math.round(50 * size), 22, 22, 22), 12, 22, false);
 
 			// 2. Диск, кольцо, рукава, джеты, обломки (в наклонённой системе)
 			float tilt = 0.5f + 0.15f * (float) Math.sin(now * 0.0007 + id);
@@ -258,8 +256,8 @@ final class BlackHoleFx implements DeathFx.Fx {
 			g.rotY(yaw);
 			g.rotX(tilt);
 			float spinT = now * 0.0025f;
-			g.torus(r * 1.16f, r * 0.035f, 56, 8, Gfx.argb(Math.round(215 * size), 255, 225, 190), false);
-			g.torus(r * 1.18f, r * 0.12f, 56, 8, Gfx.argb(Math.round(55 * size), 200, 90, 30), false);
+			g.torus(r * 1.16f, r * 0.035f, 56, 8, Gfx.argb(Math.round(215 * size), 255, 255, 255), false);
+			g.torus(r * 1.18f, r * 0.12f, 56, 8, Gfx.argb(Math.round(55 * size), 190, 190, 190), false);
 			drawDisc(g, r, size, spinT);
 			drawArms(g, r, size, spinT);
 			drawJets(g, r, size, now);
@@ -288,7 +286,7 @@ final class BlackHoleFx implements DeathFx.Fx {
 			float width = radius * 0.35f * (1f - t) + 0.05f;
 			float alpha = 0.5f * (float) Math.pow(1f - t, 1.5);
 			g.flatRing(rad - width * 0.5f, rad + width * 0.5f, 64,
-					Gfx.argb(Math.round(alpha * 255f), 255, 240, 255), Gfx.argb(0, tintR, tintG, tintB));
+					Gfx.argb(Math.round(alpha * 255f), 255, 255, 255), Gfx.argb(0, 200, 200, 200));
 		}
 		long cStart = TOTAL_MS - COLLAPSE_MS;
 		if (age > cStart && age <= TOTAL_MS) {
@@ -301,54 +299,55 @@ final class BlackHoleFx implements DeathFx.Fx {
 		}
 	}
 
+	private float[] discC = new float[0];
+	private int[] discK = new int[0];
+
 	private void drawDisc(Gfx g, float r, float size, float spin) {
-		final int segments = 72;
-		final int rings = 6;
+		final int segments = Gfx.q(60);
+		final int rings = 5;
 		float inner = r * 1.3f;
 		float outer = r * 3.4f;
-		int[] layers = {-1, 0, 1};
-		for (int layer : layers) {
+		float[][] t2 = Gfx.cs(segments);
+		float[] cc = t2[0], ss = t2[1];
+		int w = segments + 1;
+		if (discK.length < (rings + 1) * w) {
+			discK = new int[(rings + 1) * w];
+		}
+		for (int layer = -1; layer <= 1; layer++) {
 			float yOff = layer * r * 0.07f;
 			float la = layer == 0 ? 1f : 0.4f;
+			// цвета считаем один раз на вершину сетки
+			for (int ring = 0; ring <= rings; ring++) {
+				float f = ring / (float) rings;
+				for (int s = 0; s <= segments; s++) {
+					discK[ring * w + s] = discColor(f, TAU * s / segments, spin, size * la);
+				}
+			}
 			for (int ring = 0; ring < rings; ring++) {
 				float f0 = ring / (float) rings, f1 = (ring + 1) / (float) rings;
 				float r0 = inner + (outer - inner) * f0, r1 = inner + (outer - inner) * f1;
 				for (int s = 0; s < segments; s++) {
-					float a0 = TAU * s / segments, a1 = TAU * (s + 1) / segments;
-					g.quad(Gfx.p(r0 * (float) Math.cos(a0), yOff, r0 * (float) Math.sin(a0)),
-							Gfx.p(r1 * (float) Math.cos(a0), yOff, r1 * (float) Math.sin(a0)),
-							Gfx.p(r1 * (float) Math.cos(a1), yOff, r1 * (float) Math.sin(a1)),
-							Gfx.p(r0 * (float) Math.cos(a1), yOff, r0 * (float) Math.sin(a1)),
-							discColor(f0, a0, spin, size * la), discColor(f1, a0, spin, size * la),
-							discColor(f1, a1, spin, size * la), discColor(f0, a1, spin, size * la));
+					g.quad(Gfx.p(r0 * cc[s], yOff, r0 * ss[s]), Gfx.p(r1 * cc[s], yOff, r1 * ss[s]),
+							Gfx.p(r1 * cc[s + 1], yOff, r1 * ss[s + 1]), Gfx.p(r0 * cc[s + 1], yOff, r0 * ss[s + 1]),
+							discK[ring * w + s], discK[(ring + 1) * w + s], discK[(ring + 1) * w + s + 1], discK[ring * w + s + 1]);
 				}
 			}
 		}
 	}
 
+	/** Чёрно-белый диск: яркий белый внутренний край, затухающий в серый и чёрный. */
 	private int discColor(float f, float angle, float spin, float size) {
-		// тёмный диск: раскалённый внутренний край -> глубокий красный -> почти чёрный фиолетовый
-		float rr, gg, bb;
-		if (f < 0.35f) {
-			float t = f / 0.35f;
-			rr = Gfx.lerp(255f, 190f, t);
-			gg = Gfx.lerp(210f, 70f, t);
-			bb = Gfx.lerp(150f, 25f, t);
-		} else {
-			float t = (f - 0.35f) / 0.65f;
-			rr = Gfx.lerp(190f, 30f, t);
-			gg = Gfx.lerp(70f, 4f, t);
-			bb = Gfx.lerp(25f, 60f, t);
-		}
-		float swirl = 0.55f + 0.45f * (float) Math.sin(angle * 3f - spin);
-		float turb = 0.7f + 0.3f * (float) Math.sin(angle * 7f + spin * 1.7f + f * 9f);
+		float lum = f < 0.35f ? Gfx.lerp(255f, 150f, f / 0.35f) : Gfx.lerp(150f, 12f, (f - 0.35f) / 0.65f);
+		float swirl = 0.55f + 0.45f * Gfx.fsin(angle * 3f - spin);
+		float turb = 0.7f + 0.3f * Gfx.fsin(angle * 7f + spin * 1.7f + f * 9f);
 		float alpha = size * 0.8f * (float) Math.pow(1f - f, 1.3) * swirl * turb;
-		return Gfx.argb(Math.round(alpha * 255f), Math.round(rr), Math.round(gg), Math.round(bb));
+		int l = Math.round(lum);
+		return Gfx.argb(Math.round(alpha * 255f), l, l, l);
 	}
 
 	private void drawArms(Gfx g, float r, float size, float spin) {
 		final int arms = 3;
-		final int steps = 28;
+		final int steps = Math.max(10, Gfx.q(24));
 		float inner = r * 1.3f;
 		float outer = r * 3.6f;
 		for (int arm = 0; arm < arms; arm++) {
@@ -371,16 +370,14 @@ final class BlackHoleFx implements DeathFx.Fx {
 	}
 
 	private int armColor(float f, float size) {
-		float rr = Gfx.lerp(255f, 150f, f);
-		float gg = Gfx.lerp(190f, 40f, f);
-		float bb = Gfx.lerp(130f, 40f, f);
+		int l = Math.round(Gfx.lerp(255f, 120f, f));
 		float alpha = size * 0.55f * (1f - f);
-		return Gfx.argb(Math.round(alpha * 255f), Math.round(rr), Math.round(gg), Math.round(bb));
+		return Gfx.argb(Math.round(alpha * 255f), l, l, l);
 	}
 
 	private void drawJets(Gfx g, float r, float size, long now) {
-		final int sides = 12;
-		final int steps = 6;
+		final int sides = Gfx.q(12);
+		final int steps = 5;
 		float length = r * 4.5f;
 		float flicker = 0.75f + 0.25f * (float) Math.sin(now * 0.02 + id);
 		for (int sign = -1; sign <= 1; sign += 2) {
@@ -421,7 +418,7 @@ final class BlackHoleFx implements DeathFx.Fx {
 			float[] pos = Gfx.p(rho * (float) Math.cos(angle), y, rho * (float) Math.sin(angle));
 			int color = (n % 3 == 0)
 					? Gfx.argb(Math.round(230 * size), tintR, tintG, tintB)
-					: Gfx.argb(Math.round(230 * size), 255, 230, 190);
+					: Gfx.argb(Math.round(230 * size), 255, 255, 255);
 			g.billboard(pos, r * 0.035f + 0.012f, cam, color);
 		}
 	}
@@ -465,7 +462,7 @@ final class BlackHoleFx implements DeathFx.Fx {
 			float glowR = r * 0.05f + 0.012f;
 			float coreR = r * 0.015f + 0.005f;
 			int glow = Gfx.argb(Math.round(90 * size), tintR, tintG, tintB);
-			int core = Gfx.argb(Math.round(250 * size), 235, 245, 255);
+			int core = Gfx.argb(Math.round(250 * size), 255, 255, 255);
 			for (int k = 0; k < segments; k++) {
 				float t0 = 1f - 0.6f * k / segments, t1 = 1f - 0.6f * (k + 1) / segments;
 				g.tube(pts[k], pts[k + 1], glowR * t0, glowR * t1, 6, glow, false);

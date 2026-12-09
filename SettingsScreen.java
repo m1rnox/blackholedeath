@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 /** Меню настроек эффектов (клавиша I). */
 public class SettingsScreen extends Screen {
 	private static int tab = 0;
-	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "Скин"};
+	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "Скин/FPS"};
 
 	public SettingsScreen() {
 		super(Component.literal("Настройки эффектов"));
@@ -97,6 +97,8 @@ public class SettingsScreen extends Screen {
 			default -> {
 				row(x, y, w, () -> "Скин: " + Settings.skin.label,
 						() -> Settings.skin = Settings.next(Settings.skin, Settings.Skin.values()));
+				row(x, y + step, w, () -> "Качество графики: " + Settings.QUALITY_NAMES[Settings.quality],
+						() -> Settings.quality = (Settings.quality + 1) % 3);
 			}
 		}
 
@@ -119,7 +121,7 @@ public class SettingsScreen extends Screen {
 		String title = "Настройки эффектов";
 		graphics.text(this.font, title, this.width / 2 - this.font.width(title) / 2, 12, 0xFFFFFFFF, true);
 		String hint = tab == 4
-				? "Скин виден только вам. Игроки на сервере видят ваш обычный скин."
+				? "Скин виден только вам. Низкое качество = меньше FPS-нагрузки от эффектов."
 				: "Нажимайте на пункты, чтобы переключать значения.";
 		graphics.text(this.font, hint, this.width / 2 - this.font.width(hint) / 2, this.height - 48, 0xFFAAAAAA, true);
 	}

@@ -1,7 +1,5 @@
 package com.blackholedeath;
 
-import java.util.ArrayDeque;
-
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
@@ -23,6 +21,49 @@ final class Gfx {
 		LZ = z / l;
 	}
 
+	// ---- оптимизация: таблицы синусов, кольцо готовых векторов, уровень детализации
+	private static final int TBL = 4096;
+	private static final float[] SIN_TBL = new float[TBL];
+	private static final float[][] CS_COS = new float[257][];
+	private static final float[][] CS_SIN = new float[257][];
+	private static final float[][] RING = new float[16384][3];
+	private static int ringIdx = 0;
+
+	static {
+		for (int i = 0; i < TBL; i++) {
+			SIN_TBL[i] = (float) Math.sin(i * Math.PI * 2.0 / TBL);
+		}
+	}
+
+	/** Быстрый синус (таблица, для шума и анимации). */
+	static float fsin(float x) {
+		return SIN_TBL[((int) (x * (TBL / TAU) + 65536f * TBL)) & (TBL - 1)];
+	}
+
+	static float fcos(float x) {
+		return fsin(x + PI * 0.5f);
+	}
+
+	/** Таблица cos/sin для n делений окружности (n+1 значений). */
+	static float[][] cs(int n) {
+		n = Math.min(256, Math.max(3, n));
+		if (CS_COS[n] == null) {
+			float[] c = new float[n + 1], sn = new float[n + 1];
+			for (int i = 0; i <= n; i++) {
+				c[i] = (float) Math.cos(TAU * i / n);
+				sn[i] = (float) Math.sin(TAU * i / n);
+			}
+			CS_COS[n] = c;
+			CS_SIN[n] = sn;
+		}
+		return new float[][] {CS_COS[n], CS_SIN[n]};
+	}
+
+	/** Масштаб детализации по выбранному качеству графики. */
+	static int q(int n) {
+		return Math.max(4, Math.round(n * Settings.detail()));
+	}
+
 	final VertexConsumer vc;
 	final Matrix4f base;
 	final double cx, cy, cz;
@@ -31,7 +72,8 @@ final class Gfx {
 	/** Яркость теней: 0.42 = заметные тени, 1 = без освещения. */
 	float ambient = 0.42f;
 
-	private final ArrayDeque<Matrix4f> stack = new ArrayDeque<>();
+	private final Matrix4f[] pool = new Matrix4f[96];
+	private int sp = 0;
 	private final Vector3f t = new Vector3f();
 	private final Vector3f n = new Vector3f();
 
@@ -47,11 +89,18 @@ final class Gfx {
 	// ------------------------------------------------------------ матрицы
 
 	void push() {
-		stack.push(new Matrix4f(m));
+		Matrix4f e = pool[sp];
+		if (e == null) {
+			e = new Matrix4f();
+			pool[sp] = e;
+		}
+		e.set(m);
+		sp++;
 	}
 
 	void pop() {
-		m = stack.pop();
+		sp--;
+		m.set(pool[sp]);
 	}
 
 	/** Начало координат в мировой точке (относительно камеры). */
@@ -194,8 +243,14 @@ final class Gfx {
 		vx(a[0], a[1], a[2], ca);
 	}
 
+	/** Точка из кольцевого буфера (без выделения памяти). Не хранить дольше нескольких вызовов. */
 	static float[] p(float x, float y, float z) {
-		return new float[] {x, y, z};
+		float[] a = RING[ringIdx];
+		ringIdx = (ringIdx + 1) & (RING.length - 1);
+		a[0] = x;
+		a[1] = y;
+		a[2] = z;
+		return a;
 	}
 
 	// ------------------------------------------------------------ примитивы
@@ -204,51 +259,87 @@ final class Gfx {
 		lumpy(rx, ry, rz, 0f, 0f, 0f, color, stacks, slices, lit);
 	}
 
-	/** Сфера с "рваной" поверхностью (для огня, дыма, огненного шара). */
+	private float[] sx = new float[0], sy = new float[0], sz = new float[0];
+	private int[] sc = new int[0];
+
+	/** Сфера с "рваной" поверхностью (для огня, дыма, огненного шара). Вершины преобразуются один раз. */
 	void lumpy(float rx, float ry, float rz, float amp, float seed, float time, int color,
 			int stacks, int slices, boolean lit) {
-		float[][][] pts = new float[stacks + 1][slices + 1][];
-		int[][] cols = new int[stacks + 1][slices + 1];
+		stacks = q(stacks);
+		slices = q(slices);
+		int w = slices + 1;
+		int total = (stacks + 1) * w;
+		if (sx.length < total) {
+			sx = new float[total];
+			sy = new float[total];
+			sz = new float[total];
+			sc = new int[total];
+		}
+		float[][] t2 = cs(slices);
+		float[] cl0 = t2[0], sl0 = t2[1];
 		for (int i = 0; i <= stacks; i++) {
 			float lat = (float) (-Math.PI / 2.0 + Math.PI * i / stacks);
 			float cl = (float) Math.cos(lat), sl = (float) Math.sin(lat);
 			for (int j = 0; j <= slices; j++) {
 				float lon = TAU * j / slices;
-				float ux = cl * (float) Math.cos(lon), uy = sl, uz = cl * (float) Math.sin(lon);
-				float k = 1f + amp * noise(lat, lon, seed, time);
-				pts[i][j] = new float[] {rx * ux * k, ry * uy * k, rz * uz * k};
-				cols[i][j] = lit ? shade(color, ux, uy, uz) : color;
+				float ux = cl * cl0[j], uy = sl, uz = cl * sl0[j];
+				float k = amp == 0f ? 1f : 1f + amp * noise(lat, lon, seed, time);
+				t.set(rx * ux * k, ry * uy * k, rz * uz * k);
+				m.transformPosition(t);
+				int idx = i * w + j;
+				sx[idx] = t.x;
+				sy[idx] = t.y;
+				sz[idx] = t.z;
+				sc[idx] = lit ? shade(color, ux, uy, uz) : color;
 			}
 		}
 		for (int i = 0; i < stacks; i++) {
 			for (int j = 0; j < slices; j++) {
-				quad(pts[i][j], pts[i][j + 1], pts[i + 1][j + 1], pts[i + 1][j],
-						cols[i][j], cols[i][j + 1], cols[i + 1][j + 1], cols[i + 1][j]);
+				int a = i * w + j, b = a + 1, c = a + w + 1, d = a + w;
+				raw(a);
+				raw(b);
+				raw(c);
+				raw(d);
+				raw(d);
+				raw(c);
+				raw(b);
+				raw(a);
 			}
 		}
 	}
 
+	private void raw(int i) {
+		vc.addVertex(base, sx[i], sy[i], sz[i]).setColor(sc[i]);
+	}
+
 	static float noise(float lat, float lon, float seed, float time) {
-		double v = Math.sin(lon * 3 + seed + time * 1.7) * Math.cos(lat * 2.0 + seed * 0.7)
-				+ 0.7 * Math.sin(lat * 5 - lon * 2 + time * 1.1 + seed * 1.3)
-				+ 0.5 * Math.sin(lon * 7 + lat * 3 - time * 2.3 + seed * 2.1);
-		return (float) (v / 2.2);
+		float v = fsin(lon * 3 + seed + time * 1.7f) * fcos(lat * 2.0f + seed * 0.7f)
+				+ 0.7f * fsin(lat * 5 - lon * 2 + time * 1.1f + seed * 1.3f)
+				+ 0.5f * fsin(lon * 7 + lat * 3 - time * 2.3f + seed * 2.1f);
+		return v / 2.2f;
 	}
 
 	/** Цилиндр/конус вдоль +Y от 0 до h. */
 	void cylinder(float r0, float r1, float h, int sides, int color, boolean lit, boolean caps) {
+		sides = q(sides);
+		float[][] t2 = cs(sides);
+		float[] cc = t2[0], ss = t2[1];
+		float slope = (r0 - r1) / Math.max(h, 1.0e-4f);
+		int top = 0, bot = 0;
+		if (caps && lit) {
+			top = shade(color, 0, 1, 0);
+			bot = shade(color, 0, -1, 0);
+		} else if (caps) {
+			top = color;
+			bot = color;
+		}
 		for (int s = 0; s < sides; s++) {
-			float a0 = TAU * s / sides, a1 = TAU * (s + 1) / sides;
-			float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
-			float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
-			float slope = (r0 - r1) / Math.max(h, 1.0e-4f);
+			float c0 = cc[s], s0 = ss[s], c1 = cc[s + 1], s1 = ss[s + 1];
 			int k0 = lit ? shade(color, c0, slope, s0) : color;
 			int k1 = lit ? shade(color, c1, slope, s1) : color;
 			quad(p(r0 * c0, 0, r0 * s0), p(r0 * c1, 0, r0 * s1), p(r1 * c1, h, r1 * s1), p(r1 * c0, h, r1 * s0),
 					k0, k1, k1, k0);
 			if (caps) {
-				int top = lit ? shade(color, 0, 1, 0) : color;
-				int bot = lit ? shade(color, 0, -1, 0) : color;
 				if (r1 > 1.0e-4f) {
 					quad(p(0, h, 0), p(r1 * c0, h, r1 * s0), p(r1 * c1, h, r1 * s1), p(0, h, 0), top, top, top, top);
 				}
@@ -293,26 +384,42 @@ final class Gfx {
 
 	/** Тор в плоскости XZ. */
 	void torus(float major, float minor, int segA, int segB, int color, boolean lit) {
+		segA = q(segA);
+		segB = Math.max(3, Math.min(segB, q(segB)));
+		float[][] ta = cs(segA), tb = cs(segB);
+		float[] ca = ta[0], sa = ta[1], cb = tb[0], sb = tb[1];
 		for (int i = 0; i < segA; i++) {
-			float a0 = TAU * i / segA, a1 = TAU * (i + 1) / segA;
 			for (int j = 0; j < segB; j++) {
-				float b0 = TAU * j / segB, b1 = TAU * (j + 1) / segB;
-				float[] p00 = tp(major, minor, a0, b0), p10 = tp(major, minor, a1, b0);
-				float[] p11 = tp(major, minor, a1, b1), p01 = tp(major, minor, a0, b1);
+				float[] p00 = tp(major, minor, ca[i], sa[i], cb[j], sb[j]);
 				int c00 = lit ? shade(color, p00[3], p00[4], p00[5]) : color;
+				float x00 = p00[0], y00 = p00[1], z00 = p00[2];
+				float[] p10 = tp(major, minor, ca[i + 1], sa[i + 1], cb[j], sb[j]);
 				int c10 = lit ? shade(color, p10[3], p10[4], p10[5]) : color;
+				float x10 = p10[0], y10 = p10[1], z10 = p10[2];
+				float[] p11 = tp(major, minor, ca[i + 1], sa[i + 1], cb[j + 1], sb[j + 1]);
 				int c11 = lit ? shade(color, p11[3], p11[4], p11[5]) : color;
+				float x11 = p11[0], y11 = p11[1], z11 = p11[2];
+				float[] p01 = tp(major, minor, ca[i], sa[i], cb[j + 1], sb[j + 1]);
 				int c01 = lit ? shade(color, p01[3], p01[4], p01[5]) : color;
-				quad(p00, p10, p11, p01, c00, c10, c11, c01);
+				quad(p(x00, y00, z00), p(x10, y10, z10), p(x11, y11, z11), p(p01[0], p01[1], p01[2]), c00, c10, c11, c01);
 			}
 		}
 	}
 
-	private static float[] tp(float major, float minor, float a, float b) {
-		float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
-		float cb = (float) Math.cos(b), sb = (float) Math.sin(b);
+	private final float[][] tpBuf = new float[4][6];
+	private int tpI = 0;
+
+	private float[] tp(float major, float minor, float ca, float sa, float cb, float sb) {
+		float[] o = tpBuf[tpI];
+		tpI = (tpI + 1) & 3;
 		float rad = major + minor * cb;
-		return new float[] {rad * ca, minor * sb, rad * sa, cb * ca, sb, cb * sa};
+		o[0] = rad * ca;
+		o[1] = minor * sb;
+		o[2] = rad * sa;
+		o[3] = cb * ca;
+		o[4] = sb;
+		o[5] = cb * sa;
+		return o;
 	}
 
 	/** Трубка между двумя точками (в локальных координатах) с радиусами ra и rb. */
@@ -343,10 +450,11 @@ final class Gfx {
 		pz /= pl;
 		// v = d x u
 		float vx = dy * pz - dz * py, vy = dz * px - dx * pz, vz = dx * py - dy * px;
+		sides = Math.max(3, Math.min(sides, q(sides)));
+		float[][] t2 = cs(sides);
 		for (int s = 0; s < sides; s++) {
-			float a0 = TAU * s / sides, a1 = TAU * (s + 1) / sides;
-			float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
-			float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+			float c0 = t2[0][s], s0 = t2[1][s];
+			float c1 = t2[0][s + 1], s1 = t2[1][s + 1];
 			float n0x = px * c0 + vx * s0, n0y = py * c0 + vy * s0, n0z = pz * c0 + vz * s0;
 			float n1x = px * c1 + vx * s1, n1y = py * c1 + vy * s1, n1z = pz * c1 + vz * s1;
 			int k0 = lit ? shade(color, n0x, n0y, n0z) : color;
@@ -373,10 +481,10 @@ final class Gfx {
 
 	/** Плоское кольцо в плоскости XZ с градиентом цвета от внутреннего края к внешнему. */
 	void flatRing(float r0, float r1, int segments, int cIn, int cOut) {
+		segments = q(segments);
+		float[][] t2 = cs(segments);
 		for (int s = 0; s < segments; s++) {
-			float a0 = TAU * s / segments, a1 = TAU * (s + 1) / segments;
-			float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0);
-			float c1 = (float) Math.cos(a1), s1 = (float) Math.sin(a1);
+			float c0 = t2[0][s], s0 = t2[1][s], c1 = t2[0][s + 1], s1 = t2[1][s + 1];
 			quad(p(r0 * c0, 0, r0 * s0), p(r1 * c0, 0, r1 * s0), p(r1 * c1, 0, r1 * s1), p(r0 * c1, 0, r0 * s1),
 					cIn, cOut, cOut, cIn);
 		}

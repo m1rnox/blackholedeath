@@ -90,6 +90,21 @@ final class Settings {
 	static float jumpSize = 1.0f;
 	// скин
 	static Skin skin = Skin.NONE;
+	// графика: 0 низкое, 1 среднее, 2 высокое
+	static int quality = 1;
+	static final String[] QUALITY_NAMES = {"Низкое (максимум FPS)", "Среднее", "Высокое"};
+	private static final float[] DETAIL = {0.5f, 0.75f, 1.0f};
+	static final int[] HAT_DIST = {20, 32, 44};
+
+	/** Множитель детализации 3D-моделей. */
+	static float detail() {
+		return DETAIL[Math.max(0, Math.min(2, quality))];
+	}
+
+	/** Множитель количества частиц. */
+	static float particles() {
+		return quality == 0 ? 0.35f : quality == 1 ? 0.65f : 1.0f;
+	}
 
 	private Settings() { }
 
@@ -168,6 +183,7 @@ final class Settings {
 		jumpBright = flt(p, "jumpBright", jumpBright);
 		jumpSize = flt(p, "jumpSize", jumpSize);
 		skin = enumOf(Skin.values(), p.getProperty("skin"), skin);
+		quality = Math.max(0, Math.min(2, (int) flt(p, "quality", quality)));
 		save();
 	}
 
@@ -193,6 +209,7 @@ final class Settings {
 		p.setProperty("jumpBright", String.valueOf(jumpBright));
 		p.setProperty("jumpSize", String.valueOf(jumpSize));
 		p.setProperty("skin", skin.name());
+		p.setProperty("quality", String.valueOf(quality));
 		try (OutputStream os = Files.newOutputStream(file())) {
 			p.store(os, "Black Hole Death. Меню настроек открывается клавишей I");
 		} catch (IOException ignored) {

@@ -4,7 +4,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * "Скины" Шрека, Йоды и Миньона: настоящие 3D-модели, нарисованные поверх игрока.
+ * "Скины" Шрека, Йоды и Миньона: объёмные модели в стиле Minecraft (пиксельные кубы), нарисованные поверх игрока.
  * Видны только вам: настоящий игрок на клиенте делается невидимым, сервер об этом не знает.
  */
 final class SkinModels {
@@ -44,8 +44,9 @@ final class SkinModels {
 		float pitch = Math.max(-60f, Math.min(60f, Tracker.PLAYER.pitch(a)));
 		float t = now * 0.001f;
 
+		cell = 0.11f / Settings.detail();
 		float oldAmbient = g.ambient;
-		g.ambient = 0.5f;
+		g.ambient = 0.55f;
 		g.push();
 		g.world(px, py + bob, pz);
 		g.rotY(-(float) Math.toRadians(Tracker.bodyYaw));
@@ -61,270 +62,255 @@ final class SkinModels {
 		g.ambient = oldAmbient;
 	}
 
-	// ------------------------------------------------------------------ помощники
+	// ------------------------------------------------------------------ кубики с "пикселями"
 
-	private static void ell(Gfx g, float x, float y, float z, float rx, float ry, float rz, int c, int st, int sl) {
-		g.push();
-		g.translate(x, y, z);
-		g.sphere(rx, ry, rz, c, st, sl, true);
-		g.pop();
-	}
-
-	private static void cyl(Gfx g, float x, float y, float z, float r0, float r1, float h, int c, boolean caps) {
-		g.push();
-		g.translate(x, y, z);
-		g.cylinder(r0, r1, h, 20, c, true, caps);
-		g.pop();
-	}
+	private static float cell = 0.14f;
 
 	private static int rgb(int r, int gg, int b) {
 		return Gfx.argb(255, r, gg, b);
 	}
 
+	/** Бокс с центром (x, y, z): грани разбиты на "пиксели" со слегка разным оттенком, как текстура Minecraft. */
+	private static void pb(Gfx g, float x, float y, float z, float sx, float sy, float sz, int c, float jit, int seed) {
+		g.push();
+		g.translate(x, y, z);
+		float hx = sx / 2f, hy = sy / 2f, hz = sz / 2f;
+		face(g, -hx, -hy, hz, sx, 0, 0, 0, sy, 0, 0, 0, 1, c, jit, seed, 0, sx, sy);
+		face(g, hx, -hy, -hz, -sx, 0, 0, 0, sy, 0, 0, 0, -1, c, jit, seed, 1, sx, sy);
+		face(g, hx, -hy, hz, 0, 0, -sz, 0, sy, 0, 1, 0, 0, c, jit, seed, 2, sz, sy);
+		face(g, -hx, -hy, -hz, 0, 0, sz, 0, sy, 0, -1, 0, 0, c, jit, seed, 3, sz, sy);
+		face(g, -hx, hy, hz, sx, 0, 0, 0, 0, -sz, 0, 1, 0, c, jit, seed, 4, sx, sz);
+		face(g, -hx, -hy, -hz, sx, 0, 0, 0, 0, sz, 0, -1, 0, c, jit, seed, 5, sx, sz);
+		g.pop();
+	}
+
+	private static void face(Gfx g, float ox, float oy, float oz, float ux, float uy, float uz,
+			float vx, float vy, float vz, float nx, float ny, float nz, int color, float jit, int seed, int fid,
+			float su, float sv) {
+		int nu = jit > 0f ? Math.max(1, Math.round(su / cell)) : 1;
+		int nv = jit > 0f ? Math.max(1, Math.round(sv / cell)) : 1;
+		for (int i = 0; i < nu; i++) {
+			float a0 = i / (float) nu, a1 = (i + 1) / (float) nu;
+			for (int j = 0; j < nv; j++) {
+				float b0 = j / (float) nv, b1 = (j + 1) / (float) nv;
+				int h = seed * 73856093 ^ i * 19349663 ^ j * 83492791 ^ fid * 2654435;
+				h ^= h >>> 13;
+				h *= 0x5bd1e995;
+				h ^= h >>> 15;
+				float r = ((h & 1023) / 511.5f) - 1f;
+				int cc = jit > 0f ? Gfx.mul(color, 1f + jit * r) : color;
+				int k = g.shade(cc, nx, ny, nz);
+				g.quad(Gfx.p(ox + ux * a0 + vx * b0, oy + uy * a0 + vy * b0, oz + uz * a0 + vz * b0),
+						Gfx.p(ox + ux * a1 + vx * b0, oy + uy * a1 + vy * b0, oz + uz * a1 + vz * b0),
+						Gfx.p(ox + ux * a1 + vx * b1, oy + uy * a1 + vy * b1, oz + uz * a1 + vz * b1),
+						Gfx.p(ox + ux * a0 + vx * b1, oy + uy * a0 + vy * b1, oz + uz * a0 + vz * b1),
+						k, k, k, k);
+			}
+		}
+	}
+
 	// ------------------------------------------------------------------ Шрек
 
 	private static void shrek(Gfx g, float swing, float headYaw, float headPitch) {
-		int skin = rgb(143, 172, 64), skinDark = rgb(112, 140, 50), shirt = rgb(232, 222, 190);
-		int vest = rgb(101, 64, 36), pants = rgb(128, 96, 58), shoe = rgb(66, 42, 26);
-		int white = rgb(245, 245, 245), black = rgb(18, 18, 18), earIn = rgb(205, 150, 105);
+		int skin = rgb(150, 182, 52), skinD = rgb(104, 136, 38), skinL = rgb(176, 202, 72);
+		int shirt = rgb(228, 226, 208), shirtD = rgb(194, 190, 170);
+		int vest = rgb(100, 62, 38), vestD = rgb(72, 44, 28);
+		int pants = rgb(178, 130, 38), pantsD = rgb(146, 104, 30), boot = rgb(80, 52, 42);
+		int white = rgb(245, 245, 240), black = rgb(20, 16, 14), iris = rgb(198, 112, 30), earIn = rgb(206, 150, 90);
 
+		g.push();
+		g.scale(0.86f, 0.86f, 0.86f);
 		// ноги и ботинки
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
-			g.translate(side * 0.2f, 0.88f, 0f);
+			g.translate(side * 0.18f, 0.92f, 0f);
 			g.rotX(side * swing);
-			cyl(g, 0f, -0.88f, 0f, 0.17f, 0.2f, 0.88f, pants, true);
-			ell(g, 0f, -0.86f, 0.08f, 0.19f, 0.1f, 0.29f, shoe, 10, 16);
+			pb(g, 0f, -0.36f, 0f, 0.28f, 0.72f, 0.3f, pants, 0.12f, 10 + side);
+			pb(g, 0f, -0.2f, 0f, 0.29f, 0.04f, 0.31f, pantsD, 0f, 0);
+			pb(g, 0f, -0.82f, 0.06f, 0.32f, 0.22f, 0.44f, boot, 0.1f, 20 + side);
 			g.pop();
 		}
-		// туловище: жилет, рубашка спереди, ремень
-		ell(g, 0f, 1.32f, 0f, 0.48f, 0.52f, 0.36f, vest, 18, 28);
-		ell(g, 0f, 1.28f, 0.1f, 0.37f, 0.45f, 0.29f, shirt, 16, 24);
-		g.push();
-		g.translate(0f, 0.98f, 0f);
-		g.scale(1f, 1f, 0.78f);
-		g.torus(0.42f, 0.05f, 36, 8, rgb(58, 38, 24), true);
-		g.pop();
-		// руки
+		// туловище: коричневый жилет, кремовая рубашка с рваным подолом
+		pb(g, 0f, 1.32f, 0f, 0.82f, 0.8f, 0.46f, vest, 0.12f, 2);
+		pb(g, 0f, 1.18f, 0.02f, 0.88f, 0.46f, 0.5f, shirt, 0.1f, 3);
+		pb(g, 0f, 1.64f, 0.24f, 0.2f, 0.1f, 0.03f, shirtD, 0.08f, 4);
+		pb(g, 0f, 1.5f, 0.245f, 0.1f, 0.2f, 0.03f, vestD, 0.08f, 5);
+		for (int i = -3; i <= 3; i++) {
+			float len = (i % 2 == 0) ? 0.14f : 0.08f;
+			pb(g, i * 0.125f, 0.95f - len / 2f, 0.02f, 0.12f, len, 0.5f, shirt, 0.1f, 30 + i);
+		}
+		// руки: широкие кремовые рукава и зелёные кисти
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
-			g.translate(side * 0.56f, 1.66f, 0f);
+			g.translate(side * 0.6f, 1.64f, 0f);
 			g.rotX(-side * swing);
-			g.rotZ(side * 0.1f);
-			ell(g, 0f, 0f, 0f, 0.17f, 0.17f, 0.17f, shirt, 10, 16);
-			cyl(g, 0f, -0.78f, 0f, 0.14f, 0.17f, 0.78f, shirt, true);
-			ell(g, 0f, -0.84f, 0f, 0.16f, 0.17f, 0.16f, skin, 10, 16);
+			g.rotZ(side * 0.05f);
+			pb(g, 0f, -0.36f, 0f, 0.36f, 0.74f, 0.38f, shirt, 0.1f, 40 + side);
+			pb(g, 0f, -0.72f, 0f, 0.39f, 0.1f, 0.41f, shirtD, 0.06f, 50);
+			pb(g, 0f, -0.86f, 0f, 0.3f, 0.2f, 0.32f, skin, 0.12f, 60 + side);
 			g.pop();
 		}
 		// шея и голова
-		cyl(g, 0f, 1.72f, 0f, 0.16f, 0.18f, 0.2f, skinDark, true);
+		pb(g, 0f, 1.74f, 0f, 0.3f, 0.12f, 0.3f, skinD, 0.1f, 6);
 		g.push();
-		g.translate(0f, 2.02f, 0f);
+		g.translate(0f, 1.78f, 0f);
 		g.rotY(headYaw);
 		g.rotX(headPitch);
-		ell(g, 0f, 0f, 0f, 0.33f, 0.35f, 0.32f, skin, 18, 28);
-		ell(g, 0f, -0.12f, 0.05f, 0.3f, 0.2f, 0.28f, skin, 12, 20);
+		pb(g, 0f, 0.3f, 0f, 0.66f, 0.6f, 0.62f, skin, 0.14f, 7);
+		pb(g, 0f, 0.12f, 0.08f, 0.6f, 0.2f, 0.58f, skin, 0.14f, 8);
+		// нависающая бровь и глаза
+		pb(g, 0f, 0.4f, 0.315f, 0.6f, 0.08f, 0.04f, skinD, 0.06f, 9);
 		for (int side = -1; side <= 1; side += 2) {
-			// уши-трубы
+			pb(g, side * 0.15f, 0.3f, 0.318f, 0.16f, 0.08f, 0.03f, white, 0f, 0);
+			pb(g, side * 0.15f, 0.3f, 0.335f, 0.08f, 0.08f, 0.03f, iris, 0f, 0);
+			pb(g, side * 0.15f, 0.3f, 0.35f, 0.04f, 0.05f, 0.02f, black, 0f, 0);
+			pb(g, side * 0.15f, 0.355f, 0.335f, 0.17f, 0.035f, 0.03f, skinD, 0f, 0);
+			// трубообразные уши, смотрят вверх-наружу
 			g.push();
-			g.translate(side * 0.3f, 0.1f, -0.02f);
-			g.rotZ(-side * 1.25f);
-			g.cylinder(0.11f, 0.05f, 0.36f, 16, skin, true, false);
-			g.translate(0f, 0.02f, 0.0f);
-			g.cylinder(0.082f, 0.03f, 0.34f, 16, earIn, true, true);
-			g.pop();
-			// глаза
-			g.push();
-			g.translate(side * 0.125f, 0.07f, 0.285f);
-			g.sphere(0.075f, 0.08f, 0.045f, white, 10, 14, true);
-			g.translate(0f, 0f, 0.028f);
-			g.sphere(0.036f, 0.042f, 0.02f, black, 8, 12, true);
-			g.pop();
-			// брови
-			g.push();
-			g.translate(side * 0.125f, 0.185f, 0.29f);
-			g.rotZ(side * -0.28f);
-			g.box(0.13f, 0.03f, 0.035f, skinDark, true);
-			g.pop();
-			// уголки улыбки
-			g.push();
-			g.translate(side * 0.1f, -0.145f, 0.3f);
-			g.rotZ(side * 0.5f);
-			g.box(0.07f, 0.018f, 0.02f, black, false);
+			g.translate(side * 0.33f, 0.4f, -0.02f);
+			g.rotZ(side * 0.7f);
+			pb(g, side * 0.15f, 0f, 0f, 0.32f, 0.13f, 0.12f, skin, 0.12f, 70 + side);
+			pb(g, side * 0.17f, 0f, 0.065f, 0.2f, 0.07f, 0.02f, earIn, 0.06f, 71);
 			g.pop();
 		}
-		ell(g, 0f, -0.02f, 0.325f, 0.07f, 0.065f, 0.075f, rgb(156, 186, 74), 10, 14);
+		// короткий "росток" на макушке
 		g.push();
-		g.translate(0f, -0.165f, 0.295f);
-		g.box(0.2f, 0.018f, 0.02f, black, false);
+		g.translate(-0.2f, 0.6f, 0f);
+		g.rotZ(0.5f);
+		pb(g, 0f, 0.1f, 0f, 0.08f, 0.22f, 0.07f, skinL, 0.1f, 80);
+		g.pop();
+		// нос "кубиком", рот и щёки
+		pb(g, 0f, 0.15f, 0.37f, 0.17f, 0.3f, 0.2f, skinL, 0.1f, 81);
+		pb(g, 0f, 0.05f, 0.318f, 0.34f, 0.05f, 0.03f, rgb(122, 70, 40), 0f, 0);
+		pb(g, -0.18f, 0.12f, 0.31f, 0.1f, 0.1f, 0.04f, skinL, 0.08f, 82);
+		pb(g, 0.18f, 0.12f, 0.31f, 0.1f, 0.1f, 0.04f, skinL, 0.08f, 83);
 		g.pop();
 		g.pop();
 	}
 
-	// ------------------------------------------------------------------ Йода
+	// ------------------------------------------------------------------ Йода (малыш, большие уши)
 
 	private static void yoda(Gfx g, float swing, float headYaw, float headPitch, float t) {
-		int skin = rgb(133, 156, 98), skinDark = rgb(100, 122, 72), robe = rgb(176, 146, 104);
-		int robeDark = rgb(122, 94, 62), black = rgb(28, 22, 16), white = rgb(250, 250, 250), hair = rgb(235, 235, 225);
+		int skin = rgb(138, 172, 92), skinD = rgb(104, 136, 66), skinL = rgb(160, 192, 112);
+		int robe = rgb(168, 138, 100), robeL = rgb(190, 160, 120), robeD = rgb(120, 92, 62);
+		int black = rgb(18, 14, 12), white = rgb(250, 250, 250), earIn = rgb(208, 150, 140);
 
-		// мантия
-		cyl(g, 0f, 0.04f, 0f, 0.27f, 0.14f, 0.62f, robe, true);
-		g.push();
-		g.translate(0f, 0.06f, 0f);
-		g.torus(0.27f, 0.02f, 32, 6, robeDark, true);
-		g.pop();
-		g.push();
-		g.translate(0f, 0.38f, 0f);
-		g.torus(0.17f, 0.028f, 28, 6, robeDark, true);
-		g.pop();
-		ell(g, 0f, 0.66f, 0f, 0.18f, 0.1f, 0.13f, robe, 10, 16);
-		// ступни
+		// ступни, видны из-под мантии
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
-			g.translate(side * 0.1f, 0.04f, 0f);
+			g.translate(side * 0.09f, 0.06f, 0.06f);
 			g.rotX(side * swing * 0.6f);
-			ell(g, 0f, 0f, 0.14f, 0.06f, 0.035f, 0.1f, skin, 8, 12);
+			pb(g, 0f, 0f, 0.04f, 0.12f, 0.07f, 0.2f, skin, 0.1f, 90 + side);
 			g.pop();
 		}
-		// руки
+		// мантия: два яруса и пояс
+		pb(g, 0f, 0.2f, 0f, 0.42f, 0.34f, 0.34f, robe, 0.12f, 91);
+		pb(g, 0f, 0.5f, 0f, 0.36f, 0.28f, 0.3f, robeL, 0.12f, 92);
+		pb(g, 0f, 0.37f, 0f, 0.43f, 0.05f, 0.35f, robeD, 0.06f, 93);
+		pb(g, 0f, 0.66f, 0.13f, 0.18f, 0.08f, 0.06f, robeD, 0.06f, 94);
+		// руки: правая опущена, левая поднята
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
-			g.translate(side * 0.16f, 0.64f, 0.02f);
-			g.rotX(-side * swing * 0.8f - 0.25f);
-			g.rotZ(side * 0.3f);
-			cyl(g, 0f, -0.3f, 0f, 0.05f, 0.065f, 0.3f, robe, true);
-			ell(g, 0f, -0.31f, 0f, 0.045f, 0.05f, 0.04f, skin, 8, 12);
+			g.translate(side * 0.22f, 0.6f, 0.02f);
+			if (side < 0) {
+				g.rotX(-1.0f + Gfx.fsin(t * 2f) * 0.08f);
+			} else {
+				g.rotX(-swing * 0.8f - 0.25f);
+			}
+			g.rotZ(side * 0.25f);
+			pb(g, 0f, -0.1f, 0f, 0.11f, 0.26f, 0.11f, robe, 0.1f, 95 + side);
+			pb(g, 0f, -0.27f, 0f, 0.1f, 0.1f, 0.1f, skin, 0.1f, 97 + side);
 			g.pop();
 		}
 		// голова
 		g.push();
-		g.translate(0f, 0.9f, 0f);
+		g.translate(0f, 0.98f, 0f);
 		g.rotY(headYaw);
 		g.rotX(headPitch);
-		ell(g, 0f, 0f, 0f, 0.2f, 0.19f, 0.19f, skin, 16, 24);
-		ell(g, 0f, 0.1f, 0.02f, 0.17f, 0.1f, 0.16f, skin, 10, 16);
-		for (int side = -1; side <= 1; side += 2) {
-			// длинные уши
-			g.push();
-			g.translate(side * 0.19f, 0.04f, -0.02f);
-			g.rotZ(-side * 1.75f + (float) Math.sin(t * 1.4f) * 0.03f);
-			g.cylinder(0.08f, 0.012f, 0.44f, 14, skin, true, false);
-			g.translate(0f, 0.02f, 0.02f);
-			g.cylinder(0.05f, 0.01f, 0.38f, 12, skinDark, true, false);
-			g.pop();
-			// большие глаза
-			g.push();
-			g.translate(side * 0.085f, 0.02f, 0.165f);
-			g.sphere(0.058f, 0.062f, 0.03f, black, 10, 14, true);
-			g.translate(side * 0.012f, 0.015f, 0.02f);
-			g.sphere(0.014f, 0.014f, 0.008f, white, 6, 8, false);
-			g.pop();
-			// брови-гребни
-			g.push();
-			g.translate(side * 0.09f, 0.1f, 0.15f);
-			g.rotZ(side * -0.35f);
-			g.box(0.1f, 0.022f, 0.04f, skinDark, true);
-			g.pop();
-		}
-		g.push();
-		g.translate(0f, -0.04f, 0.185f);
-		g.sphere(0.022f, 0.02f, 0.02f, skinDark, 6, 8, true);
-		g.pop();
-		g.push();
-		g.translate(0f, -0.1f, 0.165f);
-		g.box(0.09f, 0.012f, 0.02f, skinDark, false);
-		g.pop();
-		// морщины на лбу
-		for (int i = 0; i < 2; i++) {
-			g.push();
-			g.translate(0f, 0.12f + i * 0.03f, 0.165f);
-			g.box(0.13f - i * 0.03f, 0.008f, 0.012f, skinDark, false);
-			g.pop();
-		}
-		// редкие волосы
+		pb(g, 0f, 0f, 0f, 0.54f, 0.46f, 0.48f, skin, 0.12f, 100);
+		pb(g, 0f, 0.25f, 0f, 0.44f, 0.05f, 0.4f, skinL, 0.1f, 101);
 		for (int i = -1; i <= 1; i++) {
-			g.tube(Gfx.p(i * 0.04f, 0.18f, 0f), Gfx.p(i * 0.07f, 0.3f, -0.03f), 0.005f, 0.002f, 4, hair, false);
+			pb(g, i * 0.07f, 0.3f, 0.04f, 0.025f, 0.07f, 0.025f, rgb(230, 230, 220), 0f, 0);
 		}
+		for (int side = -1; side <= 1; side += 2) {
+			// огромные плоские уши: основание и кончик
+			g.push();
+			g.translate(side * 0.27f, 0.07f, -0.02f);
+			g.rotZ(side * (0.12f + Gfx.fsin(t * 1.4f) * 0.04f));
+			pb(g, side * 0.13f, 0f, 0f, 0.28f, 0.2f, 0.05f, skin, 0.1f, 110 + side);
+			pb(g, side * 0.34f, 0.02f, 0f, 0.2f, 0.12f, 0.05f, skin, 0.1f, 112 + side);
+			pb(g, side * 0.13f, 0f, 0.028f, 0.2f, 0.12f, 0.015f, earIn, 0.06f, 113);
+			pb(g, side * 0.33f, 0.02f, 0.028f, 0.12f, 0.06f, 0.015f, earIn, 0.06f, 114);
+			g.pop();
+			// большие чёрные глаза с бликами
+			pb(g, side * 0.14f, -0.02f, 0.245f, 0.13f, 0.15f, 0.03f, black, 0f, 0);
+			pb(g, side * 0.125f, 0.03f, 0.262f, 0.04f, 0.04f, 0.02f, white, 0f, 0);
+		}
+		pb(g, 0f, -0.1f, 0.248f, 0.04f, 0.03f, 0.02f, skinD, 0f, 0);
+		pb(g, 0f, -0.16f, 0.244f, 0.12f, 0.02f, 0.02f, skinD, 0f, 0);
 		g.pop();
 	}
 
 	// ------------------------------------------------------------------ Миньон
 
 	private static void minion(Gfx g, float swing, float headYaw, float headPitch, float t) {
-		int yellow = rgb(250, 208, 40), blue = rgb(52, 92, 168), blueDark = rgb(36, 66, 130);
-		int black = rgb(20, 20, 22), gray = rgb(150, 152, 158), white = rgb(250, 250, 250), brown = rgb(108, 68, 38);
+		int yellow = rgb(250, 208, 40), blue = rgb(56, 96, 170), blueD = rgb(38, 68, 132);
+		int black = rgb(22, 22, 24), gray = rgb(150, 154, 160), white = rgb(250, 250, 250), brown = rgb(110, 70, 40);
 
+		g.push();
+		g.scale(0.82f, 0.82f, 0.82f);
 		// ноги и ботинки
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
-			g.translate(side * 0.1f, 0.2f, 0f);
+			g.translate(side * 0.12f, 0.3f, 0f);
 			g.rotX(side * swing);
-			cyl(g, 0f, -0.18f, 0f, 0.07f, 0.075f, 0.18f, blue, true);
-			ell(g, 0f, -0.19f, 0.045f, 0.09f, 0.05f, 0.14f, black, 8, 12);
+			pb(g, 0f, -0.1f, 0f, 0.17f, 0.22f, 0.19f, blue, 0.1f, 120 + side);
+			pb(g, 0f, -0.25f, 0.04f, 0.21f, 0.1f, 0.3f, black, 0f, 0);
 			g.pop();
 		}
-		// капсула тела и комбинезон
-		cyl(g, 0f, 0.28f, 0f, 0.27f, 0.27f, 0.62f, yellow, false);
-		ell(g, 0f, 0.9f, 0f, 0.27f, 0.27f, 0.27f, yellow, 16, 26);
-		cyl(g, 0f, 0.2f, 0f, 0.268f, 0.278f, 0.38f, blue, false);
-		ell(g, 0f, 0.2f, 0f, 0.268f, 0.2f, 0.268f, blue, 12, 22);
-		g.push();
-		g.translate(0f, 0.58f, 0f);
-		g.torus(0.276f, 0.02f, 32, 6, blueDark, true);
-		g.pop();
-		// лямки и карман
+		// туловище: синий комбинезон снизу, жёлтая "капсула" сверху
+		pb(g, 0f, 0.46f, 0f, 0.52f, 0.36f, 0.48f, blue, 0.1f, 121);
+		pb(g, 0f, 0.82f, 0f, 0.5f, 0.38f, 0.46f, yellow, 0.1f, 122);
+		pb(g, 0f, 0.66f, 0.245f, 0.36f, 0.22f, 0.02f, blue, 0.08f, 123);
+		pb(g, 0f, 0.56f, 0.27f, 0.13f, 0.1f, 0.02f, blueD, 0.06f, 124);
 		for (int side = -1; side <= 1; side += 2) {
-			g.push();
-			g.translate(side * 0.14f, 0.74f, 0.24f);
-			g.rotX(-0.18f);
-			g.box(0.06f, 0.34f, 0.025f, blue, true);
-			g.pop();
+			pb(g, side * 0.16f, 0.84f, 0.245f, 0.06f, 0.26f, 0.02f, blue, 0.06f, 125);
+			pb(g, side * 0.265f, 0.72f, 0f, 0.025f, 0.42f, 0.2f, blue, 0.06f, 126);
 		}
-		g.push();
-		g.translate(0f, 0.42f, 0.272f);
-		g.box(0.15f, 0.13f, 0.02f, blueDark, true);
-		g.pop();
-		// руки
+		// руки в чёрных перчатках
 		for (int side = -1; side <= 1; side += 2) {
 			g.push();
-			g.translate(side * 0.27f, 0.62f, 0f);
+			g.translate(side * 0.31f, 0.86f, 0f);
 			g.rotX(-side * swing);
-			g.rotZ(side * 0.4f);
-			cyl(g, 0f, -0.28f, 0f, 0.035f, 0.042f, 0.28f, yellow, true);
-			ell(g, 0f, -0.3f, 0f, 0.065f, 0.065f, 0.06f, black, 8, 12);
+			g.rotZ(side * 0.35f);
+			pb(g, 0f, -0.14f, 0f, 0.09f, 0.3f, 0.09f, yellow, 0.08f, 127 + side);
+			pb(g, 0f, -0.33f, 0f, 0.15f, 0.14f, 0.15f, black, 0f, 0);
 			g.pop();
 		}
-		// голова (поворачивается): очки, волосы, рот
+		// голова: очки с белыми глазами, волосы
 		g.push();
-		g.translate(0f, 0.93f, 0f);
+		g.translate(0f, 1.04f, 0f);
 		g.rotY(headYaw);
 		g.rotX(headPitch);
-		g.torus(0.275f, 0.024f, 40, 8, black, true);
-		g.push();
-		g.translate(0f, 0f, 0.235f);
-		g.rotX(Gfx.PI / 2f);
-		g.cylinder(0.15f, 0.15f, 0.07f, 28, gray, true, true);
-		g.translate(0f, 0.062f, 0f);
-		g.sphere(0.118f, 0.02f, 0.118f, white, 12, 20, true);
-		g.translate(0f, 0.012f, 0f);
-		g.sphere(0.058f, 0.014f, 0.058f, brown, 10, 16, true);
-		g.translate(0f, 0.01f, 0f);
-		g.sphere(0.028f, 0.01f, 0.028f, black, 8, 12, true);
-		g.pop();
-		for (int i = -2; i <= 2; i++) {
-			g.tube(Gfx.p(i * 0.03f, 0.26f, 0f), Gfx.p(i * 0.07f, 0.4f + (i % 2) * 0.02f, -0.02f * i), 0.007f, 0.003f, 4, black, false);
-		}
-		g.push();
-		g.translate(0f, -0.2f, 0.262f);
-		g.box(0.1f, 0.016f, 0.015f, black, false);
-		g.pop();
+		pb(g, 0f, 0f, 0f, 0.5f, 0.5f, 0.46f, yellow, 0.1f, 130);
+		pb(g, 0f, 0.28f, 0f, 0.42f, 0.08f, 0.38f, yellow, 0.1f, 131);
+		pb(g, 0f, 0.06f, 0f, 0.53f, 0.08f, 0.49f, black, 0f, 0);
 		for (int side = -1; side <= 1; side += 2) {
+			float ex = side * 0.115f;
+			pb(g, ex, 0.06f, 0.235f, 0.2f, 0.2f, 0.06f, gray, 0.04f, 132);
+			pb(g, ex, 0.06f, 0.268f, 0.15f, 0.15f, 0.03f, white, 0f, 0);
+			pb(g, ex, 0.06f, 0.286f, 0.08f, 0.08f, 0.03f, brown, 0f, 0);
+			pb(g, ex, 0.06f, 0.3f, 0.04f, 0.04f, 0.02f, black, 0f, 0);
+		}
+		for (int i = -2; i <= 2; i++) {
 			g.push();
-			g.translate(side * 0.055f, -0.19f, 0.258f);
-			g.rotZ(side * 0.5f);
-			g.box(0.04f, 0.014f, 0.015f, black, false);
+			g.translate(i * 0.07f, 0.32f, 0f);
+			g.rotZ(i * 0.18f);
+			pb(g, 0f, 0.07f, 0f, 0.012f, 0.14f, 0.012f, black, 0f, 0);
 			g.pop();
 		}
+		pb(g, 0f, -0.14f, 0.236f, 0.14f, 0.025f, 0.02f, black, 0f, 0);
+		g.pop();
 		g.pop();
 	}
 }
