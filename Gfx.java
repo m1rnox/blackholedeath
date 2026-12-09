@@ -508,6 +508,50 @@ final class Gfx {
 				color, color, color, color);
 	}
 
+	/** Направление света в текущих локальных координатах (для моделей с готовыми нормалями). */
+	float[] lightLocal() {
+		Matrix4f inv = new Matrix4f(m).invert();
+		Vector3f v = new Vector3f(LX, LY, LZ);
+		inv.transformDirection(v);
+		float l = v.length();
+		if (l < 1.0e-6f) {
+			return new float[] {LX, LY, LZ};
+		}
+		return new float[] {v.x / l, v.y / l, v.z / l};
+	}
+
+	/** Мягкий круглый спрайт, повернутый к камере: яркий центр (cIn) плавно угасает к краю (cOut). */
+	void disc(float[] pos, float r, float[] cam, int cIn, int cOut) {
+		float vx = cam[0] - pos[0], vy = cam[1] - pos[1], vz = cam[2] - pos[2];
+		float vl = (float) Math.sqrt(vx * vx + vy * vy + vz * vz);
+		if (vl < 1.0e-6f) {
+			return;
+		}
+		vx /= vl;
+		vy /= vl;
+		vz /= vl;
+		float rx = vz, rz = -vx;
+		float rl = (float) Math.sqrt(rx * rx + rz * rz);
+		if (rl < 1.0e-6f) {
+			rx = 1f;
+			rz = 0f;
+			rl = 1f;
+		}
+		rx /= rl;
+		rz /= rl;
+		float ux = vy * rz, uy = vz * rx - vx * rz, uz = -vy * rx;
+		int n = Settings.quality == 0 ? 6 : 8;
+		float[][] t2 = cs(n);
+		float cx0 = pos[0], cy0 = pos[1], cz0 = pos[2];
+		for (int i = 0; i < n; i++) {
+			float c0 = t2[0][i] * r, s0 = t2[1][i] * r, c1 = t2[0][i + 1] * r, s1 = t2[1][i + 1] * r;
+			quad(p(cx0, cy0, cz0),
+					p(cx0 + rx * c0 + ux * s0, cy0 + uy * s0, cz0 + rz * c0 + uz * s0),
+					p(cx0 + rx * c1 + ux * s1, cy0 + uy * s1, cz0 + rz * c1 + uz * s1),
+					p(cx0, cy0, cz0), cIn, cOut, cOut, cIn);
+		}
+	}
+
 	/** Квадрат, всегда повернутый к камере. */
 	void billboard(float[] pos, float half, float[] cam, int color) {
 		float vx = cam[0] - pos[0], vy = cam[1] - pos[1], vz = cam[2] - pos[2];

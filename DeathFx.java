@@ -35,6 +35,8 @@ final class DeathFx {
 
 	private static final List<Fx> FX = new ArrayList<>();
 	private static final Set<Integer> STARTED = new HashSet<>();
+	/** Мобы, в которых летит Шахед: их нельзя ударить, они ещё "живы". */
+	static final Set<Integer> PROTECTED = new HashSet<>();
 	private static int lastAttackedId = -1;
 	private static long lastAttackTick = -1000;
 	private static long currentTick = 0;
@@ -45,6 +47,9 @@ final class DeathFx {
 		// Запоминаем, кого ударил именно локальный игрок (для режима "только мои убийства")
 		AttackEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
 			Minecraft mc = Minecraft.getInstance();
+			if (PROTECTED.contains(entity.getId())) {
+				return InteractionResult.FAIL;
+			}
 			if (mc.player != null && player == mc.player) {
 				lastAttackedId = entity.getId();
 				lastAttackTick = currentTick;
@@ -56,10 +61,12 @@ final class DeathFx {
 	static void reset() {
 		FX.clear();
 		STARTED.clear();
+		PROTECTED.clear();
 	}
 
 	static void forget(int id) {
 		STARTED.remove(id);
+		PROTECTED.remove(id);
 	}
 
 	static void tick(Minecraft mc, ClientLevel level, long tick, long now) {

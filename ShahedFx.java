@@ -4,53 +4,94 @@ import java.util.Random;
 import java.util.concurrent.ThreadLocalRandom;
 
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.Vec3;
 
-/** Игровой эффект: с неба падает бомба с треугольным крылом, моб оборачивается на неё, затем взрыв и огонь. */
+/**
+ * Шахед врезается именно в убитого моба: моб на клиенте остаётся "живым" и неуязвимым, пока бомба падает,
+ * затем взрыв прямо в нём. Модель настоящая (ShahedData), падение около секунды.
+ */
 final class ShahedFx implements DeathFx.Fx {
-	private static final int HIT_TICK = 56;
+	private static final int HIT_TICK = 18;
+	private static final float SCALE = 3.3f;
+	private static final float HALF = ShahedModel.LENGTH * SCALE * 0.5f;
 
 	private final Mob mob;
-	private final double gx, gy, gz;
+	private final ClientLevel level;
+	private double tx, ty, tz;
 	private final double sx, sy, sz;
-	private final float dx, dy, dz;
+	private float dx, dy, dz;
 	private final float lookYaw;
+	private final float startYaw;
 	private final long startTick, startMs;
 	private ExplosionFx boom;
-	private boolean whistled;
-	private final float startYaw;
 
 	ShahedFx(ClientLevel level, Mob mob, long tick, long now) {
 		this.mob = mob;
+		this.level = level;
 		this.startTick = tick;
 		this.startMs = now;
-		this.gx = mob.getX();
-		this.gy = mob.getY();
-		this.gz = mob.getZ();
+		updateTarget();
 		Random rnd = new Random(mob.getId() * 31L);
 		double ang = rnd.nextDouble() * Math.PI * 2.0;
-		this.sx = gx + Math.cos(ang) * 12.0;
-		this.sz = gz + Math.sin(ang) * 12.0;
-		this.sy = gy + 46.0;
-		double vx = gx - sx, vy = gy - sy, vz = gz - sz;
-		double len = Math.sqrt(vx * vx + vy * vy + vz * vz);
-		this.dx = (float) (vx / len);
-		this.dy = (float) (vy / len);
-		this.dz = (float) (vz / len);
-		// моб оборачивается в сторону, откуда летит бомба
-		this.lookYaw = (float) Math.toDegrees(Math.atan2(-(sx - gx), (sz - gz)));
-		// двигатель слышен сразу, свист падения - за секунду до удара
-		Sounds.play(level, Sounds.SHAHED_ENGINE, sx, sy, sz, 6.0f, 1.0f);
+		this.sx = tx + Math.cos(ang) * 9.0;
+		this.sz = tz + Math.sin(ang) * 9.0;
+		this.sy = ty + 34.0;
+		updateDir();
+		this.lookYaw = (float) Math.toDegrees(Math.atan2(-(sx - tx), (sz - tz)));
 		this.startYaw = mob.getYRot();
+		DeathFx.PROTECTED.add(mob.getId());
+		// двигатель и свист падения слышны сразу: падение короткое
+		Sounds.play(level, Sounds.SHAHED_ENGINE, sx, sy, sz, 6.0f, 1.0f);
+		Sounds.play(level, Sounds.BOMB_WHISTLE, tx, ty + 6.0, tz, 6.0f, 1.0f);
+	}
+
+	private void updateTarget() {
+		if (!mob.isRemoved()) {
+			tx = mob.getX();
+			ty = mob.getY() + mob.getBbHeight() * 0.5;
+			tz = mob.getZ();
+		}
+	}
+
+	private void updateDir() {
+		double vx = tx - sx, vy = ty - sy, vz = tz - sz;
+		double len = Math.max(1.0e-6, Math.sqrt(vx * vx + vy * vy + vz * vz));
+		dx = (float) (vx / len);
+		dy = (float) (vy / len);
+		dz = (float) (vz / len);
 	}
 
 	private double progress(long now) {
 		double t = Gfx.clamp01((now - startMs) / (HIT_TICK * 50f));
-		return Math.pow(t, 1.15);
+		return Math.pow(t, 1.25);
+	}
+
+	private double[] bombPos(long now) {
+		double p = progress(now);
+		return new double[] {
+			sx + (tx - sx) * p - dx * HALF * p,
+			sy + (ty - sy) * p - dy * HALF * p,
+			sz + (tz - sz) * p - dz * HALF * p
+		};
+	}
+
+	/** Верх ближайшего твёрдого блока под мобом (до 24 блоков вниз). */
+	private double groundBelow() {
+		double feet = mob.isRemoved() ? ty : mob.getY();
+		for (double y = feet + 0.2; y > feet - 24.0; y -= 0.25) {
+			BlockPos pos = BlockPos.containing(tx, y, tz);
+			BlockState st = level.getBlockState(pos);
+			if (!st.getCollisionShape(level, pos).isEmpty()) {
+				return pos.getY() + 1.0;
+			}
+		}
+		return feet;
 	}
 
 	@Override
@@ -67,36 +108,36 @@ final class ShahedFx implements DeathFx.Fx {
 	public void tick(ClientLevel level, long tick, long now) {
 		int k = (int) (tick - startTick);
 		if (boom == null) {
+			updateTarget();
+			updateDir();
 			if (!mob.isRemoved()) {
-				// плавно разворачиваемся к бомбе и поднимаем взгляд вслед за ней
+				// моб "ещё жив": не падает и не умирает, пока в него не врежется бомба
+				mob.deathTime = 0;
+				if (mob.isDeadOrDying()) {
+					mob.setHealth(1.0f);
+				}
 				float diff = lookYaw - startYaw;
 				diff -= 360f * (float) Math.floor((diff + 180f) / 360f);
-				float yaw = startYaw + diff * Gfx.smooth((now - startMs) / 450f);
+				float yaw = startYaw + diff * Gfx.smooth((now - startMs) / 300f);
 				double pp = progress(now);
-				double hd = Math.hypot((sx - gx) * (1.0 - pp), (sz - gz) * (1.0 - pp)) + 0.5;
-				float pitch = (float) -Math.toDegrees(Math.atan2((sy - gy) * (1.0 - pp) - 1.0, hd));
+				double hd = Math.hypot((sx - tx) * (1.0 - pp), (sz - tz) * (1.0 - pp)) + 0.5;
+				float pitch = (float) -Math.toDegrees(Math.atan2((sy - ty) * (1.0 - pp), hd));
 				mob.setYRot(yaw);
 				mob.setYBodyRot(yaw);
 				mob.setYHeadRot(yaw);
 				mob.setXRot(Math.max(-80f, Math.min(10f, pitch)));
 			}
-			if (!whistled && k >= HIT_TICK - 20) {
-				whistled = true;
-				Sounds.play(level, Sounds.BOMB_WHISTLE, gx, gy + 6.0, gz, 6.0f, 1.0f);
-			}
-			// шлейф дыма за бомбой
-			double p = progress(now);
-			double bx = sx + (gx - sx) * p, by = sy + (gy - sy) * p, bz = sz + (gz - sz) * p;
+			// тонкий дымный след за бомбой
+			double[] b = bombPos(now);
 			ThreadLocalRandom rnd = ThreadLocalRandom.current();
-			int puffs = Math.max(1, Math.round(3 * Settings.particles()));
+			int puffs = Math.max(1, Math.round(2 * Settings.particles()));
 			for (int i = 0; i < puffs; i++) {
-				level.addParticle(ParticleTypes.SMOKE, bx - dx * 1.6 + (rnd.nextDouble() - 0.5) * 0.3,
-						by - dy * 1.6, bz - dz * 1.6 + (rnd.nextDouble() - 0.5) * 0.3, 0, 0.02, 0);
+				level.addParticle(ParticleTypes.SMOKE, b[0] - dx * HALF + (rnd.nextDouble() - 0.5) * 0.2,
+						b[1] - dy * HALF, b[2] - dz * HALF + (rnd.nextDouble() - 0.5) * 0.2, 0, 0.02, 0);
 			}
-			level.addParticle(ParticleTypes.FLAME, bx - dx * 1.8, by - dy * 1.8, bz - dz * 1.8, 0, 0, 0);
-
 			if (k >= HIT_TICK) {
-				boom = new ExplosionFx(level, gx, gy + 0.3, gz, gy, 1.3f, true, true, now);
+				DeathFx.PROTECTED.remove(mob.getId());
+				boom = new ExplosionFx(level, tx, ty, tz, groundBelow(), 1.3f, true, true, now);
 				if (!mob.isRemoved()) {
 					AttributeInstance scale = mob.getAttribute(Attributes.SCALE);
 					if (scale != null) {
@@ -112,8 +153,21 @@ final class ShahedFx implements DeathFx.Fx {
 	@Override
 	public void render(Gfx g, long now) {
 		if (boom == null) {
-			double p = progress(now);
-			drawBomb(g, now, sx + (gx - sx) * p, sy + (gy - sy) * p + 0.3, sz + (gz - sz) * p);
+			double[] b = bombPos(now);
+			if (ShahedModel.available()) {
+				float oldAmbient = g.ambient;
+				g.ambient = 0.55f;
+				g.push();
+				g.world(b[0], b[1], b[2]);
+				g.rotY((float) Math.atan2(dx, dz));
+				g.rotX(-(float) Math.asin(dy));
+				g.scale(SCALE, SCALE, SCALE);
+				ShahedModel.draw(g);
+				g.pop();
+				g.ambient = oldAmbient;
+			} else {
+				drawBomb(g, now, b[0], b[1], b[2]);
+			}
 		} else {
 			boom.render(g, now);
 		}
