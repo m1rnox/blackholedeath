@@ -1,0 +1,92 @@
+{
+ "explosion": {
+  "subtitle": "subtitles.blackholedeath.explosion",
+  "sounds": [
+   "blackholedeath:explosion"
+  ]
+ },
+ "explosion_air": {
+  "subtitle": "subtitles.blackholedeath.explosion_air",
+  "sounds": [
+   "blackholedeath:explosion_air"
+  ]
+ },
+ "bomb_whistle": {
+  "subtitle": "subtitles.blackholedeath.bomb_whistle",
+  "sounds": [
+   "blackholedeath:bomb_whistle"
+  ]
+ },
+ "shahed_engine": {
+  "subtitle": "subtitles.blackholedeath.shahed_engine",
+  "sounds": [
+   "blackholedeath:shahed_engine"
+  ]
+ },
+ "hole_open": {
+  "subtitle": "subtitles.blackholedeath.hole_open",
+  "sounds": [
+   "blackholedeath:hole_open"
+  ]
+ },
+ "hole_hum": {
+  "subtitle": "subtitles.blackholedeath.hole_hum",
+  "sounds": [
+   "blackholedeath:hole_hum"
+  ]
+ },
+ "hole_zap": {
+  "subtitle": "subtitles.blackholedeath.hole_zap",
+  "sounds": [
+   "blackholedeath:hole_zap"
+  ]
+ },
+ "hole_zap2": {
+  "subtitle": "subtitles.blackholedeath.hole_zap2",
+  "sounds": [
+   "blackholedeath:hole_zap2"
+  ]
+ },
+ "hole_swallow": {
+  "subtitle": "subtitles.blackholedeath.hole_swallow",
+  "sounds": [
+   "blackholedeath:hole_swallow"
+  ]
+ },
+ "hole_collapse": {
+  "subtitle": "subtitles.blackholedeath.hole_collapse",
+  "sounds": [
+   "blackholedeath:hole_collapse"
+  ]
+ },
+ "burn_crack": {
+  "subtitle": "subtitles.blackholedeath.burn_crack",
+  "sounds": [
+   "blackholedeath:burn_crack"
+  ]
+ },
+ "burn_shatter": {
+  "subtitle": "subtitles.blackholedeath.burn_shatter",
+  "sounds": [
+   "blackholedeath:burn_shatter"
+  ]
+ },
+ "fire_loop": {
+  "subtitle": "subtitles.blackholedeath.fire_loop",
+  "sounds": [
+   "blackholedeath:fire_loop"
+  ]
+ },
+ "whoosh": {
+  "subtitle": "subtitles.blackholedeath.whoosh",
+  "sounds": [
+   "blackholedeath:whoosh"
+  ]
+ },
+ "debris_rain": {
+  "subtitle": "subtitles.blackholedeath.debris_rain",
+  "sounds": [
+   "blackholedeath:debris_rain"
+  ]
+ }
+}

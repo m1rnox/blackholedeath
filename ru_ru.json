@@ -1,0 +1,19 @@
+{
+ "key.category.blackholedeath.main": "Black Hole Death",
+ "key.blackholedeath.settings": "Открыть настройки эффектов",
+ "subtitles.blackholedeath.explosion": "Explosion",
+ "subtitles.blackholedeath.explosion_air": "Explosion air",
+ "subtitles.blackholedeath.bomb_whistle": "Bomb whistle",
+ "subtitles.blackholedeath.shahed_engine": "Shahed engine",
+ "subtitles.blackholedeath.hole_open": "Hole open",
+ "subtitles.blackholedeath.hole_hum": "Hole hum",
+ "subtitles.blackholedeath.hole_zap": "Hole zap",
+ "subtitles.blackholedeath.hole_zap2": "Hole zap2",
+ "subtitles.blackholedeath.hole_swallow": "Hole swallow",
+ "subtitles.blackholedeath.hole_collapse": "Hole collapse",
+ "subtitles.blackholedeath.burn_crack": "Burn crack",
+ "subtitles.blackholedeath.burn_shatter": "Burn shatter",
+ "subtitles.blackholedeath.fire_loop": "Fire loop",
+ "subtitles.blackholedeath.whoosh": "Whoosh",
+ "subtitles.blackholedeath.debris_rain": "Debris rain"
+}

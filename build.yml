@@ -1,0 +1,32 @@
+name: build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@v6
+      - name: setup jdk
+        uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - name: make gradle wrapper executable
+        run: chmod +x ./gradlew
+      - name: build
+        run: ./gradlew build
+      - name: show jar contents
+        run: |
+          ls -l build/libs
+          unzip -l build/libs/blackholedeath-*[0-9].jar | tail -n 60
+      - name: upload mod jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: blackholedeath-jar
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar

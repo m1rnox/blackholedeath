@@ -1,0 +1,231 @@
+package com.blackholedeath;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Properties;
+
+import net.fabricmc.loader.api.FabricLoader;
+
+/** Все настройки мода. Файл: .minecraft/config/blackholedeath.properties */
+final class Settings {
+	enum Death {
+		OFF("Выкл"), BLACK_HOLE("Чёрная дыра"), SHAHED("Шахед"), AIR_BLAST("Взрыв в воздухе"), BURN("Сожжение");
+		final String label;
+
+		Death(String label) {
+			this.label = label;
+		}
+	}
+
+	enum Aura {
+		OFF("Выкл"), GLOW("Свечение"), ORBS("Орбы"), TENTACLES("Щупальца"), RINGS("Кольца");
+		final String label;
+
+		Aura(String label) {
+			this.label = label;
+		}
+	}
+
+	enum Back {
+		OFF("Выкл"), PHOENIX("Крылья феникса"), CRYSTAL("Кристальные крылья"), ANGEL("Крылья ангела"), RUNES("Круг рун");
+		final String label;
+
+		Back(String label) {
+			this.label = label;
+		}
+	}
+
+	enum Jump {
+		OFF("Выкл"), CIRCLE("Круг"), STAR("Звезда"), SATAN("Круг сатаны"), SNOWFLAKE("Снежинка"), LOTUS("Лотос");
+		final String label;
+
+		Jump(String label) {
+			this.label = label;
+		}
+	}
+
+	enum Skin {
+		NONE("Обычный"), SHREK("Шрек"), YODA("Йода"), MINION("Миньон");
+		final String label;
+
+		Skin(String label) {
+			this.label = label;
+		}
+	}
+
+	static final String[] COLOR_NAMES = {
+		"Красный", "Оранжевый", "Жёлтый", "Зелёный", "Голубой", "Синий", "Фиолетовый", "Розовый", "Белый", "Радужный"
+	};
+	private static final float[] COLOR_HUE = {0f, 28f, 55f, 125f, 185f, 225f, 275f, 325f, 0f};
+	static final float[] LEVELS = {0.4f, 0.6f, 0.8f, 1.0f, 1.3f, 1.6f};
+	static final float[] SIZES = {0.5f, 0.75f, 1.0f, 1.3f, 1.6f, 2.0f};
+	static final int[] BOLTS = {4, 8, 16, 24, 32};
+	static final float[] DARK = {0f, 0.3f, 0.6f, 0.8f};
+
+	// смерть
+	static Death death = Death.BLACK_HOLE;
+	static boolean onlyMyKills = false;
+	static boolean sound = true;
+	static float holeScale = 1.0f;
+	static float darkness = 0.6f;
+	static int bolts = 16;
+	// шляпы и обводка
+	static boolean hats = true;
+	static Aura aura = Aura.GLOW;
+	static int auraColor = 9;
+	static float auraBright = 1.0f;
+	static float auraSize = 1.0f;
+	// спина
+	static Back back = Back.OFF;
+	static int backColor = 0;
+	static float backBright = 1.0f;
+	static float backSize = 1.0f;
+	// прыжок
+	static Jump jump = Jump.CIRCLE;
+	static int jumpColor = 4;
+	static float jumpBright = 1.0f;
+	static float jumpSize = 1.0f;
+	// скин
+	static Skin skin = Skin.NONE;
+
+	private Settings() { }
+
+	/** RGB 0..255 для выбранного цвета. */
+	static int[] color(int idx, long now, float bright) {
+		int[] rgb;
+		if (idx >= 9) {
+			rgb = Gfx.hsvToRgb((now % 6000L) / 6000f, 0.85f, 1f);
+		} else if (idx == 8) {
+			rgb = new int[] {255, 255, 255};
+		} else {
+			rgb = Gfx.hsvToRgb(COLOR_HUE[Math.max(0, idx)] / 360f, 0.9f, 1f);
+		}
+		return new int[] {
+			Math.min(255, Math.round(rgb[0] * bright)),
+			Math.min(255, Math.round(rgb[1] * bright)),
+			Math.min(255, Math.round(rgb[2] * bright))
+		};
+	}
+
+	static <E extends Enum<E>> E next(E cur, E[] all) {
+		return all[(cur.ordinal() + 1) % all.length];
+	}
+
+	static float next(float cur, float[] arr) {
+		int best = 0;
+		for (int i = 0; i < arr.length; i++) {
+			if (Math.abs(arr[i] - cur) < Math.abs(arr[best] - cur)) {
+				best = i;
+			}
+		}
+		return arr[(best + 1) % arr.length];
+	}
+
+	static int next(int cur, int[] arr) {
+		int idx = 0;
+		for (int i = 0; i < arr.length; i++) {
+			if (arr[i] == cur) {
+				idx = i;
+			}
+		}
+		return arr[(idx + 1) % arr.length];
+	}
+
+	private static Path file() {
+		return FabricLoader.getInstance().getConfigDir().resolve("blackholedeath.properties");
+	}
+
+	static void load() {
+		Properties p = new Properties();
+		Path f = file();
+		if (Files.exists(f)) {
+			try (InputStream in = Files.newInputStream(f)) {
+				p.load(in);
+			} catch (IOException ignored) {
+				// значения по умолчанию
+			}
+		}
+		death = enumOf(Death.values(), p.getProperty("death"), death);
+		onlyMyKills = bool(p, "onlyMyKills", onlyMyKills);
+		sound = bool(p, "sound", sound);
+		holeScale = flt(p, "holeScale", holeScale);
+		darkness = flt(p, "darkness", darkness);
+		bolts = (int) flt(p, "bolts", bolts);
+		hats = bool(p, "hats", hats);
+		aura = enumOf(Aura.values(), p.getProperty("aura"), aura);
+		auraColor = (int) flt(p, "auraColor", auraColor);
+		auraBright = flt(p, "auraBright", auraBright);
+		auraSize = flt(p, "auraSize", auraSize);
+		back = enumOf(Back.values(), p.getProperty("back"), back);
+		backColor = (int) flt(p, "backColor", backColor);
+		backBright = flt(p, "backBright", backBright);
+		backSize = flt(p, "backSize", backSize);
+		jump = enumOf(Jump.values(), p.getProperty("jump"), jump);
+		jumpColor = (int) flt(p, "jumpColor", jumpColor);
+		jumpBright = flt(p, "jumpBright", jumpBright);
+		jumpSize = flt(p, "jumpSize", jumpSize);
+		skin = enumOf(Skin.values(), p.getProperty("skin"), skin);
+		save();
+	}
+
+	static void save() {
+		Properties p = new Properties();
+		p.setProperty("death", death.name());
+		p.setProperty("onlyMyKills", String.valueOf(onlyMyKills));
+		p.setProperty("sound", String.valueOf(sound));
+		p.setProperty("holeScale", String.valueOf(holeScale));
+		p.setProperty("darkness", String.valueOf(darkness));
+		p.setProperty("bolts", String.valueOf(bolts));
+		p.setProperty("hats", String.valueOf(hats));
+		p.setProperty("aura", aura.name());
+		p.setProperty("auraColor", String.valueOf(auraColor));
+		p.setProperty("auraBright", String.valueOf(auraBright));
+		p.setProperty("auraSize", String.valueOf(auraSize));
+		p.setProperty("back", back.name());
+		p.setProperty("backColor", String.valueOf(backColor));
+		p.setProperty("backBright", String.valueOf(backBright));
+		p.setProperty("backSize", String.valueOf(backSize));
+		p.setProperty("jump", jump.name());
+		p.setProperty("jumpColor", String.valueOf(jumpColor));
+		p.setProperty("jumpBright", String.valueOf(jumpBright));
+		p.setProperty("jumpSize", String.valueOf(jumpSize));
+		p.setProperty("skin", skin.name());
+		try (OutputStream os = Files.newOutputStream(file())) {
+			p.store(os, "Black Hole Death. Меню настроек открывается клавишей I");
+		} catch (IOException ignored) {
+			// не критично
+		}
+	}
+
+	private static boolean bool(Properties p, String k, boolean def) {
+		String v = p.getProperty(k);
+		return v == null ? def : Boolean.parseBoolean(v.trim());
+	}
+
+	private static float flt(Properties p, String k, float def) {
+		String v = p.getProperty(k);
+		if (v == null) {
+			return def;
+		}
+		try {
+			return Float.parseFloat(v.trim());
+		} catch (NumberFormatException e) {
+			return def;
+		}
+	}
+
+	private static <E extends Enum<E>> E enumOf(E[] all, String name, E def) {
+		if (name == null) {
+			return def;
+		}
+		for (E e : all) {
+			if (e.name().equals(name.trim())) {
+				return e;
+			}
+		}
+		return def;
+	}
+}

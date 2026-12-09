@@ -1,0 +1,23 @@
+{
+	"schemaVersion": 1,
+	"id": "blackholedeath",
+	"version": "${version}",
+	"name": "Black Hole Death",
+	"description": "Client-side mod: killed mobs are sucked into a black hole with lightning, and the screen darkens as you get close.",
+	"authors": [
+		"You"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.blackholedeath.BlackHoleDeathClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.18.4",
+		"minecraft": "~26.1",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}

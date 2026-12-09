@@ -1,0 +1,137 @@
+package com.blackholedeath;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.world.InteractionResult;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.phys.Vec3;
+
+import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
+
+/** Определяет смерть мобов и запускает выбранный визуальный эффект. */
+final class DeathFx {
+	interface Fx {
+		void tick(ClientLevel level, long tick, long now);
+
+		void render(Gfx g, long now);
+
+		boolean done(long now);
+
+		default float darkness(double x, double y, double z, long now) {
+			return 0f;
+		}
+
+		default float flash(Vec3 eye, Vec3 look, long now) {
+			return 0f;
+		}
+	}
+
+	private static final List<Fx> FX = new ArrayList<>();
+	private static final Set<Integer> STARTED = new HashSet<>();
+	private static int lastAttackedId = -1;
+	private static long lastAttackTick = -1000;
+	private static long currentTick = 0;
+
+	private DeathFx() { }
+
+	static void init() {
+		// Запоминаем, кого ударил именно локальный игрок (для режима "только мои убийства")
+		AttackEntityCallback.EVENT.register((player, level, hand, entity, hitResult) -> {
+			Minecraft mc = Minecraft.getInstance();
+			if (mc.player != null && player == mc.player) {
+				lastAttackedId = entity.getId();
+				lastAttackTick = currentTick;
+			}
+			return InteractionResult.PASS;
+		});
+	}
+
+	static void reset() {
+		FX.clear();
+		STARTED.clear();
+	}
+
+	static void forget(int id) {
+		STARTED.remove(id);
+	}
+
+	static void tick(Minecraft mc, ClientLevel level, long tick, long now) {
+		currentTick = tick;
+
+		if (Settings.death != Settings.Death.OFF) {
+			for (Mob mob : new ArrayList<>(Tracker.MOBS.values())) {
+				if (mob.isRemoved() || !mob.isDeadOrDying() || mob.deathTime > 6) {
+					continue;
+				}
+				if (STARTED.contains(mob.getId())) {
+					continue;
+				}
+				EntityType<?> type = mob.getType();
+				// у этих боссов своя долгая анимация смерти
+				if (type == EntityType.ENDER_DRAGON || type == EntityType.WITHER) {
+					continue;
+				}
+				if (Settings.onlyMyKills && !(mob.getId() == lastAttackedId && tick - lastAttackTick <= 200)) {
+					continue;
+				}
+				STARTED.add(mob.getId());
+				Fx fx = switch (Settings.death) {
+					case BLACK_HOLE -> new BlackHoleFx(mc, level, mob, tick, now);
+					case SHAHED -> new ShahedFx(level, mob, tick, now);
+					case AIR_BLAST -> new AirBlastFx(level, mob, tick, now);
+					case BURN -> new BurnFx(level, mob, tick, now);
+					default -> null;
+				};
+				if (fx != null) {
+					FX.add(fx);
+				}
+			}
+		}
+
+		for (Iterator<Fx> it = FX.iterator(); it.hasNext();) {
+			Fx fx = it.next();
+			if (fx.done(now)) {
+				it.remove();
+				continue;
+			}
+			fx.tick(level, tick, now);
+		}
+	}
+
+	static void render(Gfx g, long now) {
+		for (Fx fx : FX) {
+			fx.render(g, now);
+		}
+	}
+
+	static float darknessAt(double x, double y, double z) {
+		if (FX.isEmpty()) {
+			return 0f;
+		}
+		long now = System.nanoTime() / 1_000_000L;
+		float best = 0f;
+		for (Fx fx : FX) {
+			best = Math.max(best, fx.darkness(x, y, z, now));
+		}
+		return best;
+	}
+
+	static float flashAt(Vec3 eye, Vec3 look) {
+		if (FX.isEmpty()) {
+			return 0f;
+		}
+		long now = System.nanoTime() / 1_000_000L;
+		float best = 0f;
+		for (Fx fx : FX) {
+			best = Math.max(best, fx.flash(eye, look, now));
+		}
+		return best;
+	}
+}
