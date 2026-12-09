@@ -52,6 +52,7 @@ final class DeathFx {
 			}
 			if (mc.player != null && player == mc.player) {
 				lastAttackedId = entity.getId();
+				Pvp.onAttack(entity);
 				lastAttackTick = currentTick;
 			}
 			return InteractionResult.PASS;

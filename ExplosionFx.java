@@ -149,6 +149,28 @@ final class ExplosionFx {
 		return (h & 0xFFFFFF) / 16777216f;
 	}
 
+	/** Цвет высокого языка пламени по высоте u: жёлто-белый, оранжевый, красно-розовый, дымчатый. */
+	static int flameColor(float u, int alpha) {
+		float r, gg, b;
+		if (u < 0.25f) {
+			float t = u / 0.25f;
+			r = 255f;
+			gg = Gfx.lerp(238f, 175f, t);
+			b = Gfx.lerp(150f, 70f, t);
+		} else if (u < 0.6f) {
+			float t = (u - 0.25f) / 0.35f;
+			r = 255f;
+			gg = Gfx.lerp(175f, 105f, t);
+			b = Gfx.lerp(70f, 70f, t);
+		} else {
+			float t = Math.min(1f, (u - 0.6f) / 0.4f);
+			r = Gfx.lerp(255f, 190f, t);
+			gg = Gfx.lerp(105f, 105f, t);
+			b = Gfx.lerp(70f, 150f, t);
+		}
+		return Gfx.argb(alpha, Math.round(r), Math.round(gg), Math.round(b));
+	}
+
 	/** Цвет пламени по "возрасту" u: белый-жёлтый, оранжевый, красный, затем сажа. */
 	static int fireColor(float u, int alpha) {
 		float r, gg, b;
@@ -397,23 +419,42 @@ final class ExplosionFx {
 			float al = f * 0.36f * Gfx.smooth(tau / 0.2f) * (1f - Gfx.smooth((tau - 0.5f) / 0.5f));
 			g.disc(Gfx.p(px, py, pz), sz, cam, Gfx.argb(Math.round(255 * al), 46, 42, 40), Gfx.argb(0, 40, 38, 36));
 		}
-		// языки пламени
-		int m = Math.round(26 + 36 * pq);
-		for (int i = 0; i < m; i++) {
-			float L = 0.5f + rh(i, 1) * 0.6f;
-			float c = (T + rh(i, 2) * L) / L;
-			int cyc = (int) Math.floor(c);
-			float tau = c - cyc;
-			int sd = i * 31 + cyc;
-			float ang = rh(sd, 4) * Gfx.TAU, dist = (float) Math.sqrt(rh(sd, 3)) * 2.1f * scale;
-			float rise = (0.8f + rh(sd, 5) * 1.0f) * scale * (tau * (1f - 0.3f * tau));
-			float sway = Gfx.fsin(T * 3.1f + i * 1.7f) * 0.14f * scale * tau;
-			float px = (float) Math.cos(ang) * dist + sway, pz = (float) Math.sin(ang) * dist + sway * 0.6f;
-			float size = scale * 0.42f * (1f - 0.7f * tau) * (0.8f + 0.4f * rh(sd, 6));
-			float al = f * Gfx.smooth(tau / 0.12f) * (float) Math.pow(1f - tau, 0.7);
-			float[] pos = Gfx.p(px, 0.1f * scale + rise, pz);
-			g.disc(pos, size * 1.8f, cam, fireColor(tau * 0.9f, Math.round(255 * al * 0.3f)), fireColor(tau * 0.9f, 0));
-			g.disc(pos, size, cam, fireColor(tau * 0.8f, Math.round(255 * al * 0.9f)), fireColor(tau, 0));
+		// высокие тонкие языки пламени (как огонь в Minecraft): жёлто-белое основание, оранжевая середина, розовые кончики
+		int nc = Math.round(5 + 5 * pq);
+		for (int c = 0; c < nc; c++) {
+			float ang = rh(c, 51) * Gfx.TAU, dist = (float) Math.sqrt(rh(c, 52)) * 1.5f * scale;
+			float bx = (float) Math.cos(ang) * dist, bz = (float) Math.sin(ang) * dist;
+			float H = (3.2f + rh(c, 53) * 2.0f) * scale * (0.85f + 0.15f * Gfx.fsin(T * 2.3f + c * 1.9f));
+			float W = (0.42f + rh(c, 54) * 0.22f) * scale;
+			final int S = 11;
+			for (int j = 0; j < S; j++) {
+				float u = j / (float) (S - 1);
+				float y = u * H + 0.05f * scale;
+				float sway = (Gfx.fsin(T * (2.0f + rh(c, 55)) + u * 4.5f + c) * 0.2f + Gfx.fsin(T * 4.3f + u * 9f + c * 2f) * 0.08f) * scale * u;
+				float sway2 = Gfx.fsin(T * 1.7f + u * 3.5f + c * 1.3f) * 0.16f * scale * u;
+				float rx = W * (float) Math.pow(1f - u, 0.65) * (0.8f + 0.2f * Gfx.fsin(T * 5f + j + c)) + 0.03f * scale;
+				float ry = H / S * 1.5f;
+				int a0 = Math.round(255 * f * (1f - u * u * 0.85f));
+				float[] pos = Gfx.p(bx + sway, y, bz + sway2);
+				int col = flameColor(u, a0);
+				g.flameDisc(pos, rx * 1.7f, ry * 1.3f, cam, flameColor(u, Math.round(a0 * 0.28f)), flameColor(u, 0));
+				g.flameDisc(Gfx.p(bx + sway, y, bz + sway2), rx, ry, cam, col, flameColor(u, 0));
+			}
+			// тонкий дым над кончиком
+			float topY = H + 0.3f * scale;
+			for (int k = 0; k < 3; k++) {
+				float ph = (T * 0.5f + rh(c, 60 + k) + k * 0.33f) % 1f;
+				float al = f * 0.32f * (1f - ph) * Gfx.smooth(ph / 0.15f);
+				g.disc(Gfx.p(bx + Gfx.fsin(T + c + k) * 0.25f * scale, topY + ph * 2.2f * scale, bz), scale * (0.35f + 0.8f * ph), cam,
+						Gfx.argb(Math.round(255 * al), 78, 88, 108), Gfx.argb(0, 70, 80, 100));
+			}
+		}
+		// ровное свечение у основания
+		for (int i = 0; i < Math.round(6 + 6 * pq); i++) {
+			float ang = rh(i, 70) * Gfx.TAU, dist = (float) Math.sqrt(rh(i, 71)) * 1.9f * scale;
+			float fl = 0.7f + 0.3f * Gfx.fsin(T * 6f + i * 2.1f);
+			g.disc(Gfx.p((float) Math.cos(ang) * dist, 0.15f * scale, (float) Math.sin(ang) * dist), scale * 0.5f * fl, cam,
+					Gfx.argb(Math.round(200 * f * fl), 255, 205, 110), Gfx.argb(0, 255, 120, 30));
 		}
 		// искры
 		int ne = Math.round(6 + 8 * pq);

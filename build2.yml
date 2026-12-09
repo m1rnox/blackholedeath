@@ -1,0 +1,45 @@
+name: build2
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: checkout repository
+        uses: actions/checkout@v6
+      - name: put files into folders
+        run: |
+          mkdir -p src/main/java/com/blackholedeath
+          mkdir -p src/main/resources/assets/blackholedeath/sounds
+          mkdir -p src/main/resources/assets/blackholedeath/lang
+          mkdir -p src/main/resources/assets/minecraft/textures/item
+          mkdir -p gradle/wrapper
+          for f in *.java; do [ -f "$f" ] && mv "$f" src/main/java/com/blackholedeath/; done
+          for f in *.ogg; do [ -f "$f" ] && mv "$f" src/main/resources/assets/blackholedeath/sounds/; done
+          for f in *_sword.png; do [ -f "$f" ] && mv "$f" src/main/resources/assets/minecraft/textures/item/; done
+          [ -f sounds.json ] && mv sounds.json src/main/resources/assets/blackholedeath/
+          [ -f en_us.json ] && mv en_us.json src/main/resources/assets/blackholedeath/lang/
+          [ -f ru_ru.json ] && mv ru_ru.json src/main/resources/assets/blackholedeath/lang/
+          [ -f fabric.mod.json ] && mv fabric.mod.json src/main/resources/
+          [ -f gradle-wrapper.jar ] && mv gradle-wrapper.jar gradle/wrapper/
+          [ -f gradle-wrapper.properties ] && mv gradle-wrapper.properties gradle/wrapper/
+          true
+      - name: setup jdk
+        uses: actions/setup-java@v5
+        with:
+          java-version: '25'
+          distribution: 'microsoft'
+      - name: make gradle wrapper executable
+        run: chmod +x ./gradlew
+      - name: build
+        run: ./gradlew build
+      - name: upload mod jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: blackholedeath-jar
+          path: |
+            build/libs/*.jar
+            !build/libs/*-sources.jar

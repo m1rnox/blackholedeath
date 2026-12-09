@@ -48,10 +48,19 @@ final class Settings {
 	}
 
 	enum Skin {
-		NONE("Обычный"), SHREK("Шрек"), YODA("Йода"), MINION("Миньон");
+		NONE("Обычный"), SHREK("Шрек"), YODA("Йода"), MINION("Миньон"), REPO("R.E.P.O.");
 		final String label;
 
 		Skin(String label) {
+			this.label = label;
+		}
+	}
+
+	enum Mark {
+		OFF("Выкл"), CRYSTALS("Кристаллы"), BOLTS("Молнии"), STARS("Звёзды"), RINGS("Кольца");
+		final String label;
+
+		Mark(String label) {
 			this.label = label;
 		}
 	}
@@ -90,6 +99,14 @@ final class Settings {
 	static float jumpSize = 1.0f;
 	// скин
 	static Skin skin = Skin.NONE;
+	// PvP
+	static boolean hpBar = true;
+	static Mark mark = Mark.CRYSTALS;
+	static int markColor = 4;
+	static int markSeconds = 2;
+	static final int[] MARK_SECONDS = {1, 2, 3, 5};
+	// эмоции: битовая маска включённых в колесо (8 эмоций)
+	static int emoteMask = 0xFF;
 	// графика: 0 низкое, 1 среднее, 2 высокое
 	static int quality = 1;
 	static final String[] QUALITY_NAMES = {"Низкое (максимум FPS)", "Среднее", "Высокое"};
@@ -184,6 +201,11 @@ final class Settings {
 		jumpSize = flt(p, "jumpSize", jumpSize);
 		skin = enumOf(Skin.values(), p.getProperty("skin"), skin);
 		quality = Math.max(0, Math.min(2, (int) flt(p, "quality", quality)));
+		hpBar = bool(p, "hpBar", hpBar);
+		mark = enumOf(Mark.values(), p.getProperty("mark"), mark);
+		markColor = (int) flt(p, "markColor", markColor);
+		markSeconds = (int) flt(p, "markSeconds", markSeconds);
+		emoteMask = (int) flt(p, "emoteMask", emoteMask);
 		save();
 	}
 
@@ -210,6 +232,11 @@ final class Settings {
 		p.setProperty("jumpSize", String.valueOf(jumpSize));
 		p.setProperty("skin", skin.name());
 		p.setProperty("quality", String.valueOf(quality));
+		p.setProperty("hpBar", String.valueOf(hpBar));
+		p.setProperty("mark", mark.name());
+		p.setProperty("markColor", String.valueOf(markColor));
+		p.setProperty("markSeconds", String.valueOf(markSeconds));
+		p.setProperty("emoteMask", String.valueOf(emoteMask));
 		try (OutputStream os = Files.newOutputStream(file())) {
 			p.store(os, "Black Hole Death. Меню настроек открывается клавишей I");
 		} catch (IOException ignored) {

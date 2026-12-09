@@ -552,6 +552,26 @@ final class Gfx {
 		}
 	}
 
+	/** Вертикальный мягкий эллипс-спрайт (поворачивается к камере только вокруг оси Y): для языков пламени. */
+	void flameDisc(float[] pos, float rx, float ry, float[] cam, int cIn, int cOut) {
+		float vx = cam[0] - pos[0], vz = cam[2] - pos[2];
+		float vl = (float) Math.sqrt(vx * vx + vz * vz);
+		if (vl < 1.0e-6f) {
+			return;
+		}
+		float rxv = vz / vl, rzv = -vx / vl;
+		int n = Settings.quality == 0 ? 6 : 8;
+		float[][] t2 = cs(n);
+		float cx0 = pos[0], cy0 = pos[1], cz0 = pos[2];
+		for (int i = 0; i < n; i++) {
+			float c0 = t2[0][i] * rx, s0 = t2[1][i] * ry, c1 = t2[0][i + 1] * rx, s1 = t2[1][i + 1] * ry;
+			quad(p(cx0, cy0, cz0),
+					p(cx0 + rxv * c0, cy0 + s0, cz0 + rzv * c0),
+					p(cx0 + rxv * c1, cy0 + s1, cz0 + rzv * c1),
+					p(cx0, cy0, cz0), cIn, cOut, cOut, cIn);
+		}
+	}
+
 	/** Квадрат, всегда повернутый к камере. */
 	void billboard(float[] pos, float half, float[] cam, int color) {
 		float vx = cam[0] - pos[0], vy = cam[1] - pos[1], vz = cam[2] - pos[2];

@@ -31,5 +31,7 @@ final class FxRenderer {
 		Aura.render(g, now, cam, mc);
 		Backpack.render(g, now, cam, mc);
 		JumpFx.render(g, now);
+		Emotes.render(g, now, cam, mc);
+		Pvp.render(g, now, cam, mc);
 	}
 }

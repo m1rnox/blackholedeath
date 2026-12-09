@@ -30,21 +30,30 @@ public class BlackHoleDeathClient implements ClientModInitializer {
 		KeyMapping settingsKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.blackholedeath.settings", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_I, category));
 
-		ClientTickEvents.END_CLIENT_TICK.register(mc -> onTick(mc, settingsKey));
+		KeyMapping emoteKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.blackholedeath.emote", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, category));
+
+		ClientTickEvents.END_CLIENT_TICK.register(mc -> onTick(mc, settingsKey, emoteKey));
 		LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN.register(FxRenderer::render);
 		HudElementRegistry.addFirst(Identifier.fromNamespaceAndPath(MOD_ID, "screen_fx"), ScreenOverlay::extract);
 	}
 
-	private static void onTick(Minecraft mc, KeyMapping settingsKey) {
+	private static void onTick(Minecraft mc, KeyMapping settingsKey, KeyMapping emoteKey) {
 		while (settingsKey.consumeClick()) {
 			if (mc.screen == null) {
 				mc.setScreen(new SettingsScreen());
 			}
 		}
 
+		while (emoteKey.consumeClick()) {
+			// клик учтён, колесо работает по удержанию
+		}
+
 		ClientLevel level = mc.level;
 		if (level == null) {
 			if (lastLevel != null) {
+				Pvp.reset();
+				Emotes.reset();
 				Tracker.clearAll();
 				DeathFx.reset();
 				JumpFx.reset();
@@ -54,6 +63,8 @@ public class BlackHoleDeathClient implements ClientModInitializer {
 		}
 		if (level != lastLevel) {
 			Tracker.retain(level);
+			Pvp.reset();
+			Emotes.reset();
 			DeathFx.reset();
 			JumpFx.reset();
 			lastLevel = level;
@@ -64,5 +75,6 @@ public class BlackHoleDeathClient implements ClientModInitializer {
 		DeathFx.tick(mc, level, tick, now);
 		JumpFx.tick(mc, now);
 		SkinModels.tick(mc);
+		Emotes.tick(mc, emoteKey.isDown(), now);
 	}
 }

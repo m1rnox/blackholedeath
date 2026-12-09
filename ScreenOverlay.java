@@ -23,6 +23,9 @@ final class ScreenOverlay {
 			graphics.fill(0, 0, w, h, da << 24);
 		}
 
+		Pvp.extract(graphics, mc);
+		Emotes.extract(graphics, mc);
+
 		Vec3 eye = mc.player.getEyePosition();
 		Vec3 look = mc.player.getLookAngle();
 		float flash = DeathFx.flashAt(eye, look);

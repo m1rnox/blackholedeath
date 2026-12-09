@@ -26,7 +26,7 @@ final class SkinModels {
 	}
 
 	static void render(Gfx g, long now, Vec3 cam, Minecraft mc) {
-		if (Settings.skin == Settings.Skin.NONE || mc.player == null || !Tracker.PLAYER.init) {
+		if (Settings.skin == Settings.Skin.NONE || Emotes.active() || mc.player == null || !Tracker.PLAYER.init) {
 			return;
 		}
 		float a = Tracker.alpha(now);
@@ -56,6 +56,7 @@ final class SkinModels {
 			case SHREK -> shrek(g, swing, hr, hp);
 			case YODA -> yoda(g, swing, hr, hp, t);
 			case MINION -> minion(g, swing, hr, hp, t);
+			case REPO -> repo(g, swing, hr, hp, t);
 			default -> { }
 		}
 		g.pop();
@@ -66,12 +67,16 @@ final class SkinModels {
 
 	private static float cell = 0.14f;
 
-	private static int rgb(int r, int gg, int b) {
+	static void cellFor(float detail) {
+		cell = 0.11f / detail;
+	}
+
+	static int rgb(int r, int gg, int b) {
 		return Gfx.argb(255, r, gg, b);
 	}
 
 	/** Бокс с центром (x, y, z): грани разбиты на "пиксели" со слегка разным оттенком, как текстура Minecraft. */
-	private static void pb(Gfx g, float x, float y, float z, float sx, float sy, float sz, int c, float jit, int seed) {
+	static void pb(Gfx g, float x, float y, float z, float sx, float sy, float sz, int c, float jit, int seed) {
 		g.push();
 		g.translate(x, y, z);
 		float hx = sx / 2f, hy = sy / 2f, hz = sz / 2f;
@@ -310,6 +315,61 @@ final class SkinModels {
 			g.pop();
 		}
 		pb(g, 0f, -0.14f, 0.236f, 0.14f, 0.025f, 0.02f, black, 0f, 0);
+		g.pop();
+		g.pop();
+	}
+
+	// ------------------------------------------------------------------ R.E.P.O.
+
+	private static void repo(Gfx g, float swing, float headYaw, float headPitch, float t) {
+		int body = rgb(236, 142, 36), bodyD = rgb(190, 104, 24), bodyL = rgb(252, 176, 74);
+		int metal = rgb(96, 104, 114), metalD = rgb(62, 68, 78);
+		int white = rgb(250, 250, 250), black = rgb(18, 18, 22), visor = rgb(34, 40, 52), lamp = rgb(255, 240, 150);
+
+		g.push();
+		g.scale(0.9f, 0.9f, 0.9f);
+		// ноги: короткие металлические ботинки
+		for (int side = -1; side <= 1; side += 2) {
+			g.push();
+			g.translate(side * 0.15f, 0.46f, 0f);
+			g.rotX(side * swing);
+			pb(g, 0f, -0.14f, 0f, 0.2f, 0.28f, 0.22f, metal, 0.08f, 400 + side);
+			pb(g, 0f, -0.34f, 0.04f, 0.24f, 0.14f, 0.34f, metalD, 0.06f, 410 + side);
+			g.pop();
+		}
+		// туловище: округлый оранжевый корпус с нагрудной панелью
+		pb(g, 0f, 0.82f, 0f, 0.62f, 0.5f, 0.46f, body, 0.1f, 401);
+		pb(g, 0f, 0.62f, 0f, 0.54f, 0.1f, 0.4f, bodyD, 0.08f, 402);
+		pb(g, 0f, 0.86f, 0.235f, 0.3f, 0.2f, 0.02f, metalD, 0.05f, 403);
+		pb(g, -0.07f, 0.88f, 0.25f, 0.06f, 0.06f, 0.02f, rgb(80, 255, 140), 0f, 0);
+		pb(g, 0.07f, 0.88f, 0.25f, 0.06f, 0.06f, 0.02f, rgb(255, 90, 90), 0f, 0);
+		// руки: тонкие металлические с круглыми кистями
+		for (int side = -1; side <= 1; side += 2) {
+			g.push();
+			g.translate(side * 0.4f, 0.98f, 0f);
+			g.rotX(-side * swing);
+			g.rotZ(side * 0.12f);
+			pb(g, 0f, -0.18f, 0f, 0.12f, 0.36f, 0.12f, metal, 0.08f, 404 + side);
+			pb(g, 0f, -0.42f, 0f, 0.18f, 0.16f, 0.18f, body, 0.08f, 406 + side);
+			g.pop();
+		}
+		// голова: широкая с тёмным визором и большими глазами
+		g.push();
+		g.translate(0f, 1.18f, 0f);
+		g.rotY(headYaw);
+		g.rotX(headPitch);
+		pb(g, 0f, 0.22f, 0f, 0.74f, 0.52f, 0.56f, body, 0.1f, 410);
+		pb(g, 0f, 0.5f, 0f, 0.62f, 0.08f, 0.46f, bodyL, 0.08f, 411);
+		pb(g, 0f, 0.2f, 0.27f, 0.62f, 0.3f, 0.06f, visor, 0.04f, 412);
+		float bl = ((t * 0.7f) % 3.5f) > 3.35f ? 0.25f : 1f; // моргание
+		for (int side = -1; side <= 1; side += 2) {
+			float ex = side * 0.16f;
+			pb(g, ex, 0.2f, 0.31f, 0.2f, 0.22f * bl, 0.04f, white, 0f, 0);
+			pb(g, ex + side * 0.0f, 0.2f, 0.34f, 0.09f, 0.12f * bl, 0.03f, black, 0f, 0);
+		}
+		// лампа и антенна
+		pb(g, 0f, 0.58f, 0f, 0.05f, 0.14f, 0.05f, metal, 0.05f, 413);
+		pb(g, 0f, 0.7f, 0f, 0.1f, 0.1f, 0.1f, lamp, 0f, 0);
 		g.pop();
 		g.pop();
 	}
