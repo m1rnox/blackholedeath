@@ -73,6 +73,7 @@ final class DeathFx {
 
 	static void reset() {
 		MaceFx.reset();
+		ArrowShahed.reset();
 		SUPPRESS.clear();
 		FX.clear();
 		STARTED.clear();
@@ -88,6 +89,7 @@ final class DeathFx {
 	static void tick(Minecraft mc, ClientLevel level, long tick, long now) {
 		currentTick = tick;
 		MaceFx.tick(mc, level, tick, now);
+		ArrowShahed.tick(mc, level, tick, now);
 
 		if (Settings.death != Settings.Death.OFF) {
 			for (Mob mob : new ArrayList<>(Tracker.MOBS.values())) {

@@ -16,8 +16,8 @@ import net.minecraft.network.chat.Component;
 public class SettingsScreen extends Screen {
 	private static int tab = 0;
 	private static int page = 0;
-	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Скин / FPS"};
-	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.MAGENTA};
+	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Стрелы", "Скин / FPS"};
+	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.MAGENTA};
 
 	private static final class Item {
 		final String label;
@@ -199,6 +199,12 @@ public class SettingsScreen extends Screen {
 				l.add(choice("Количество", () -> Settings.AMOUNT_NAMES[Settings.skyAmount], () -> Settings.skyAmount = (Settings.skyAmount + 1) % 3));
 				l.add(toggle("Метеориты (случайно падают)", () -> Settings.skyMeteors, () -> Settings.skyMeteors = !Settings.skyMeteors));
 				l.add(choice("Как часто метеориты", () -> Settings.METEOR_NAMES[Settings.meteorRate], () -> Settings.meteorRate = (Settings.meteorRate + 1) % 3));
+			}
+			case 8 -> {
+				l.add(toggle("Шахед и стрелы (вкл/выкл всё)", () -> Settings.arrowShahed, () -> Settings.arrowShahed = !Settings.arrowShahed));
+				l.add(choice("Через сколько секунд шахед сбивает стрелу", () -> Settings.arrowDelay <= 0f ? "не сбивать в полёте" : Settings.arrowDelay + " с",
+						() -> Settings.arrowDelay = Settings.next(Settings.arrowDelay, Settings.ARROW_DELAYS)));
+				l.add(toggle("Шахед прилетает на место, куда упала стрела", () -> Settings.arrowLanding, () -> Settings.arrowLanding = !Settings.arrowLanding));
 			}
 			default -> {
 				l.add(choice("Скин (виден только вам)", () -> Settings.skin.label,

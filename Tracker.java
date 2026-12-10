@@ -73,6 +73,7 @@ final class Tracker {
 	private Tracker() { }
 
 	static void init() {
+		ArrowShahed.init();
 		ClientEntityEvents.ENTITY_LOAD.register((entity, level) -> {
 			if (entity instanceof Mob mob) {
 				MOBS.put(mob.getId(), mob);

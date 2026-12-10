@@ -112,6 +112,10 @@ final class Settings {
 	static int bolts = 16;
 	// шляпы и обводка
 	static boolean hats = true;
+	static boolean arrowShahed = true;
+	static boolean arrowLanding = false;
+	static float arrowDelay = 1.5f;
+	static final float[] ARROW_DELAYS = {0f, 0.5f, 1.0f, 1.5f, 2.0f, 3.0f, 4.0f, 5.0f};
 	static boolean backFirstPerson = false;
 	static boolean maceFx = true;
 	static boolean skyStars = false, skyOrbs = false, skyAurora = false, skyRibbons = false, skySpiral = false, skyMeteors = false;
@@ -251,6 +255,9 @@ final class Settings {
 		darkness = flt(p, "darkness", darkness);
 		bolts = (int) flt(p, "bolts", bolts);
 		hats = bool(p, "hats", hats);
+		arrowShahed = bool(p, "arrowShahed", arrowShahed);
+		arrowLanding = bool(p, "arrowLanding", arrowLanding);
+		arrowDelay = flt(p, "arrowDelay", arrowDelay);
 		backFirstPerson = bool(p, "backFirstPerson", backFirstPerson);
 		maceFx = bool(p, "maceFx", maceFx);
 		skyStars = bool(p, "skyStars", skyStars);
@@ -309,6 +316,9 @@ final class Settings {
 		p.setProperty("darkness", String.valueOf(darkness));
 		p.setProperty("bolts", String.valueOf(bolts));
 		p.setProperty("hats", String.valueOf(hats));
+		p.setProperty("arrowShahed", String.valueOf(arrowShahed));
+		p.setProperty("arrowLanding", String.valueOf(arrowLanding));
+		p.setProperty("arrowDelay", String.valueOf(arrowDelay));
 		p.setProperty("backFirstPerson", String.valueOf(backFirstPerson));
 		p.setProperty("maceFx", String.valueOf(maceFx));
 		p.setProperty("skyStars", String.valueOf(skyStars));
