@@ -99,6 +99,11 @@
    "blackholedeath:thunder"
   ]
  },
+ "shahed_fall": {
+  "sounds": [
+   "blackholedeath:shahed_fall"
+  ]
+ },
  "mace_charge": {
   "sounds": [
    "blackholedeath:mace_charge"

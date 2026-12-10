@@ -86,6 +86,7 @@ final class AirBlastFx implements DeathFx.Fx {
 			double cy = sy + rise + height * 0.5;
 			boom = new ExplosionFx(level, sx, cy, sz, sy, 1.5f, false, true, now);
 			if (!mob.isRemoved()) {
+				MobGear.strip(mob);
 				AttributeInstance scale = mob.getAttribute(Attributes.SCALE);
 				if (scale != null) {
 					scale.setBaseValue(0.0625);

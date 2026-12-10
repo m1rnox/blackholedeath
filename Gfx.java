@@ -522,6 +522,11 @@ final class Gfx {
 
 	/** Мягкий круглый спрайт, повернутый к камере: яркий центр (cIn) плавно угасает к краю (cOut). */
 	void disc(float[] pos, float r, float[] cam, int cIn, int cOut) {
+		discN(pos, r, cam, cIn, cOut, Settings.quality == 0 ? 6 : 8);
+	}
+
+	/** То же, но с заданным числом секторов (для далёких мелких спрайтов хватает 4–6). */
+	void discN(float[] pos, float r, float[] cam, int cIn, int cOut, int n) {
 		float vx = cam[0] - pos[0], vy = cam[1] - pos[1], vz = cam[2] - pos[2];
 		float vl = (float) Math.sqrt(vx * vx + vy * vy + vz * vz);
 		if (vl < 1.0e-6f) {
@@ -540,7 +545,6 @@ final class Gfx {
 		rx /= rl;
 		rz /= rl;
 		float ux = vy * rz, uy = vz * rx - vx * rz, uz = -vy * rx;
-		int n = Settings.quality == 0 ? 6 : 8;
 		float[][] t2 = cs(n);
 		float cx0 = pos[0], cy0 = pos[1], cz0 = pos[2];
 		for (int i = 0; i < n; i++) {

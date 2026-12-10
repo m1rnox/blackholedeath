@@ -12,6 +12,22 @@ final class SkyFx {
 	private static final int[][] STAR_COL = {{210, 225, 255}, {255, 240, 205}, {190, 200, 255}, {255, 205, 235}, {200, 255, 240}};
 	private static final int[][] ORB_COL = {{120, 190, 255}, {255, 150, 220}, {170, 140, 255}, {120, 255, 220}, {255, 210, 140}};
 	private static long lastMeteorSlot = Long.MIN_VALUE;
+	/** Куда смотрит игрок: всё, что заметно в стороне от взгляда (за спиной), не рисуем. */
+	private static float lx, ly, lz;
+	private static boolean cull;
+	private static int quality;
+
+	/** Видна ли точка p (координаты относительно камеры) в широком конусе взгляда. */
+	private static boolean vis(float[] p) {
+		if (!cull) {
+			return true;
+		}
+		float l = (float) Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
+		return l < 1.0e-3f || (p[0] * lx + p[1] * ly + p[2] * lz) / l > 0.28f;
+	}
+
+	private static long skyCheckMs = 0;
+	private static boolean skyHidden = false;
 
 	private SkyFx() { }
 
@@ -23,6 +39,21 @@ final class SkyFx {
 		if (!any) {
 			return;
 		}
+		// под землёй (пещеры) неба нет: ничего не считаем
+		if (now - skyCheckMs > 1000) {
+			skyCheckMs = now;
+			skyHidden = cam.y < 50 && !mc.level.canSeeSky(mc.player.blockPosition());
+		}
+		if (skyHidden) {
+			return;
+		}
+		Vec3 look = mc.player.getLookAngle();
+		Vec3 eye = mc.player.getEyePosition();
+		lx = (float) look.x;
+		ly = (float) look.y;
+		lz = (float) look.z;
+		cull = eye.distanceToSqr(cam) < 1.0;
+		quality = Settings.quality;
 		float t = now * 0.001f;
 		float am = AMOUNT[Settings.skyAmount] * (0.45f + 0.55f * Settings.particles());
 		float[] cl = {0f, 0f, 0f};
@@ -72,46 +103,62 @@ final class SkyFx {
 	// ------------------------------------------------------------------ звёзды
 
 	private static void stars(Gfx g, float[] cl, float t, long now, float am) {
-		int n = Math.round(80 * am);
+		int n = Math.round(70 * am * (quality == 0 ? 0.6f : 1f));
 		for (int i = 0; i < n; i++) {
 			float az = ExplosionFx.rh(i, 1) * Gfx.TAU + t * 0.008f;
 			float el = 0.06f + (float) Math.asin(ExplosionFx.rh(i, 2) * 0.97f) * 0.95f;
 			float[] p = dir(az, el, 70f);
+			if (!vis(p)) {
+				continue;
+			}
 			float tw = 0.55f + 0.45f * Gfx.fsin(t * (0.8f + 2.2f * ExplosionFx.rh(i, 3)) + i * 1.7f);
 			float s = 0.35f + 1.0f * ExplosionFx.rh(i, 4) * ExplosionFx.rh(i, 4);
 			int[] rgb = tint(STAR_COL[i % STAR_COL.length], now);
-			Pvp.star(g, cl, p[0], p[1], p[2], s, rgb, tw);
+			if (s < 0.7f) {
+				// мелкая звезда: одна точка и маленькое свечение
+				g.billboard(p, s * 0.5f, cl, argb(rgb, 255 * tw));
+				g.discN(Gfx.p(p[0], p[1], p[2]), s * 1.6f, cl, argb(rgb, 70 * tw), argb(rgb, 0), 4);
+			} else {
+				Pvp.star(g, cl, p[0], p[1], p[2], s, rgb, tw);
+			}
 		}
 	}
 
 	// ------------------------------------------------------------------ светящиеся шары (боке)
 
 	private static void orbs(Gfx g, float[] cl, float t, long now, float am) {
-		int n = Math.round(22 * am);
+		int n = Math.round(20 * am * (quality == 0 ? 0.6f : 1f));
 		for (int i = 0; i < n; i++) {
 			float az = ExplosionFx.rh(i, 11) * Gfx.TAU + t * (0.012f + 0.02f * ExplosionFx.rh(i, 12)) * (i % 2 == 0 ? 1f : -1f);
 			float el = 0.12f + ExplosionFx.rh(i, 13) * 1.1f + 0.05f * Gfx.fsin(t * 0.3f + i);
 			float d = 45f + 30f * ExplosionFx.rh(i, 14);
 			float[] p = dir(az, el, d);
+			if (!vis(p)) {
+				continue;
+			}
 			float pulse = 0.6f + 0.4f * Gfx.fsin(t * (0.4f + ExplosionFx.rh(i, 15)) + i * 2.3f);
 			float r = (1.4f + 3.2f * ExplosionFx.rh(i, 16)) * (0.85f + 0.15f * pulse);
 			int[] rgb = tint(ORB_COL[i % ORB_COL.length], now);
-			g.disc(p, r, cl, argb(rgb, 70 * pulse), argb(rgb, 0));
-			g.disc(Gfx.p(p[0], p[1], p[2]), r * 0.35f, cl, argb(rgb, 95 * pulse), argb(rgb, 0));
+			g.discN(p, r, cl, argb(rgb, 70 * pulse), argb(rgb, 0), quality == 0 ? 6 : 8);
+			if (quality > 0) {
+				g.discN(Gfx.p(p[0], p[1], p[2]), r * 0.35f, cl, argb(rgb, 95 * pulse), argb(rgb, 0), 5);
+			}
 		}
 	}
 
 	// ------------------------------------------------------------------ северное сияние
 
 	private static void aurora(Gfx g, float t, long now) {
-		final int segs = 30;
+		final int segs = quality == 0 ? 14 : quality == 1 ? 22 : 30;
 		for (int c = 0; c < 3; c++) {
 			float a0 = c * 2.2f + t * 0.018f + 0.5f;
 			float span = 1.5f + 0.2f * c;
 			for (int s = 0; s < segs; s++) {
 				float f0 = s / (float) segs, f1 = (s + 1) / (float) segs;
-				float[] lo0 = null;
 				float az0 = a0 + span * f0, az1 = a0 + span * f1;
+				if (!vis(dir((az0 + az1) * 0.5f, 0.6f, 78f))) {
+					continue;
+				}
 				float w0 = Gfx.fsin(az0 * 3f + t * 0.5f + c), w1 = Gfx.fsin(az1 * 3f + t * 0.5f + c);
 				float eb0 = 0.32f + 0.1f * w0, eb1 = 0.32f + 0.1f * w1;
 				float h0 = 0.45f + 0.18f * Gfx.fsin(az0 * 5f - t * 0.7f + c * 2f), h1 = 0.45f + 0.18f * Gfx.fsin(az1 * 5f - t * 0.7f + c * 2f);
@@ -119,7 +166,7 @@ final class SkyFx {
 				float edge1 = Gfx.smooth(f1 / 0.15f) * (1f - Gfx.smooth((f1 - 0.85f) / 0.15f));
 				float in0 = (0.55f + 0.45f * Gfx.fsin(az0 * 7f + t * 0.9f + c * 1.3f)) * edge0;
 				float in1 = (0.55f + 0.45f * Gfx.fsin(az1 * 7f + t * 0.9f + c * 1.3f)) * edge1;
-				int rows = 4;
+				int rows = quality == 0 ? 2 : 3;
 				for (int r = 0; r < rows; r++) {
 					float v0 = r / (float) rows, v1 = (r + 1) / (float) rows;
 					float[] pa = dir(az0, eb0 + h0 * v0, 78f), pb = dir(az1, eb1 + h1 * v0, 78f);
@@ -148,7 +195,7 @@ final class SkyFx {
 
 	private static void ribbons(Gfx g, float[] cl, float t, long now, float am) {
 		int n = Math.max(2, Math.round(4 * am));
-		final int N = 28;
+		final int N = quality == 0 ? 14 : 22;
 		for (int i = 0; i < n; i++) {
 			float base = i * Gfx.TAU / n + t * 0.02f;
 			int[] rgb = tint(Gfx.hsvToRgb((0.52f + 0.38f * ExplosionFx.rh(i, 21) + t * 0.01f) % 1f, 0.55f, 1f), now);
@@ -158,13 +205,19 @@ final class SkyFx {
 				float az = base + u * 1.7f + 0.35f * Gfx.fsin(t * 0.2f + i);
 				float el = 0.55f + 0.3f * Gfx.fsin(u * 6.5f + t * 0.35f + i * 2f) + 0.15f * Gfx.fsin(u * 11f - t * 0.5f);
 				float[] p = dir(az, Math.max(0.1f, el), 62f);
+				if (!vis(p)) {
+					prev = null;
+					continue;
+				}
 				float env = (float) Math.sin(Math.PI * u);
 				if (prev != null) {
-					g.ribbon(prev, p, 0.3f + 1.3f * env, cl, argb(rgb, 30 * env));
+					if (quality > 0) {
+						g.ribbon(prev, p, 0.3f + 1.3f * env, cl, argb(rgb, 30 * env));
+					}
 					g.ribbon(prev, p, 0.12f + 0.55f * env, cl, argb(rgb, 110 * env));
 				}
 				if (k % 4 == 0) {
-					g.disc(Gfx.p(p[0], p[1], p[2]), 0.9f * env + 0.2f, cl, argb(rgb, 110 * env), argb(rgb, 0));
+					g.discN(Gfx.p(p[0], p[1], p[2]), 0.9f * env + 0.2f, cl, argb(rgb, 110 * env), argb(rgb, 0), 5);
 				}
 				prev = Gfx.p(p[0], p[1], p[2]);
 			}
@@ -176,9 +229,12 @@ final class SkyFx {
 	private static void spiral(Gfx g, float[] cl, float t, long now, float am) {
 		float az = 1.1f + t * 0.01f;
 		float[] c = dir(az, 0.95f, 60f);
+		if (!vis(c)) {
+			return;
+		}
 		float cx = c[0], cy = c[1], cz = c[2];
 		float rx = (float) Math.cos(az), rz = (float) -Math.sin(az);
-		int n = Math.round(110 * Math.min(1.4f, am));
+		int n = Math.round(90 * Math.min(1.4f, am) * (quality == 0 ? 0.6f : 1f));
 		for (int i = 0; i < n; i++) {
 			float u = i / (float) n;
 			float ang = u * 15f + t * 0.45f;
@@ -188,7 +244,9 @@ final class SkyFx {
 			float s = 0.3f + 0.45f * (1f - u) + 0.15f * ExplosionFx.rh(i, 31);
 			float tw = 0.5f + 0.5f * Gfx.fsin(t * 2f + i * 0.9f);
 			g.billboard(Gfx.p(x, y, z), s, cl, argb(rgb, 215 * (1f - 0.6f * u) * (0.5f + 0.5f * tw)));
-			g.disc(Gfx.p(x, y, z), s * 2.6f, cl, argb(rgb, 50 * tw), argb(rgb, 0));
+			if (i % 2 == 0) {
+				g.discN(Gfx.p(x, y, z), s * 2.6f, cl, argb(rgb, 50 * tw), argb(rgb, 0), 4);
+			}
 		}
 		g.disc(Gfx.p(cx, cy, cz), 3.2f, cl, argb(tint(new int[] {200, 230, 255}, now), 80), argb(tint(new int[] {200, 230, 255}, now), 0));
 	}
@@ -215,6 +273,9 @@ final class SkyFx {
 			float dEl = -(0.55f + 0.55f * ExplosionFx.rh(sd, 47));
 			float d = 85f;
 			float u = Math.min(1f, age / life);
+			if (!vis(dir(az0 + dAz * 0.5f, el0 + dEl * 0.5f, 85f))) {
+				continue;
+			}
 			int[] hot = tint(new int[] {255, 214, 150}, now);
 			int[] tailC = tint(new int[] {255, 110, 40}, now);
 			if (age < 0.3f && slot != lastMeteorSlot) {

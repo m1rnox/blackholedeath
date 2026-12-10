@@ -186,6 +186,9 @@ final class BlackHoleFx implements DeathFx.Fx {
 		if (scale != null) {
 			scale.setBaseValue(Math.max(0.0625, baseScale * (0.12 + 0.88 * s)));
 		}
+		if (s < 0.6) {
+			MobGear.strip(mob);
+		}
 
 		if (!soundPlayed && e > 0.55) {
 			soundPlayed = true;

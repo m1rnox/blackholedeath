@@ -121,6 +121,7 @@ final class BurnFx implements DeathFx.Fx {
 		shattered = true;
 		shatterMs = now;
 		if (!mob.isRemoved()) {
+			MobGear.strip(mob);
 			AttributeInstance scale = mob.getAttribute(Attributes.SCALE);
 			if (scale != null) {
 				scale.setBaseValue(0.0625);

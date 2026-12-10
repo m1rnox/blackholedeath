@@ -154,6 +154,7 @@ final class ShahedFx implements DeathFx.Fx {
 				if (revived && !mob.isRemoved()) {
 					mob.discard();
 				} else if (!mob.isRemoved()) {
+					MobGear.strip(mob);
 					AttributeInstance scale = mob.getAttribute(Attributes.SCALE);
 					if (scale != null) {
 						scale.setBaseValue(0.0625);
@@ -165,30 +166,17 @@ final class ShahedFx implements DeathFx.Fx {
 		}
 	}
 
-	/** Двигатель: короткие куски звука в текущей точке шахеда, высота тона с эффектом Доплера и ростом оборотов к концу. */
+	/**
+	 * Звук падения: одна запись длиной 1,4 с (ровно время полёта), которая кончается в момент удара.
+	 * Играется один раз сразу в точке удара без задержки на расстояние, поэтому не отстаёт от шахеда.
+	 */
 	private void engineSound(ClientLevel level, double[] b, int k, long now) {
-		if (!whistled && k >= HIT_TICK - 18) {
+		if (!whistled) {
 			whistled = true;
-			Sounds.play(level, Sounds.BOMB_WHISTLE, b[0], b[1], b[2], 5.0f, 1.0f);
-		}
-		if (k - lastEngineK < 4 || k >= HIT_TICK) {
-			return;
-		}
-		lastEngineK = k;
-		float pitch = 1.0f;
-		net.minecraft.client.player.LocalPlayer pl = net.minecraft.client.Minecraft.getInstance().player;
-		if (pl != null) {
-			double ddx = b[0] - pl.getX(), ddy = b[1] - pl.getY(), ddz = b[2] - pl.getZ();
-			double dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
-			if (lastDist >= 0 && now > lastDistMs) {
-				double vr = (lastDist - dist) / ((now - lastDistMs) / 1000.0); // > 0: приближается
-				pitch = (float) Math.max(0.8, Math.min(1.3, 1.0 / (1.0 - Math.max(-120.0, Math.min(120.0, vr)) / 343.0)));
+			if (k < HIT_TICK - 8) {
+				Sounds.play(level, Sounds.SHAHED_FALL, tx, ty, tz, 7.0f, 1.0f);
 			}
-			lastDist = dist;
-			lastDistMs = now;
 		}
-		float prog = (float) progress(now);
-		Sounds.play(level, Sounds.SHAHED_ENGINE, b[0], b[1], b[2], 3.5f + 3.0f * prog, pitch * (1.0f + 0.15f * prog));
 	}
 
 	/** Возвращает убранного сервером моба обратно на клиентский уровень (через рефлексию, чтобы не зависеть от версии игры). */
