@@ -86,7 +86,8 @@ final class Emotes {
 			if (h >= 0) {
 				playing = h;
 				startMs = now;
-			} else if (vx * vx + vy * vy > 0.12f * 0.12f || list().length == 0) {
+			} else {
+				// курсор остался в центре (клавишу B просто нажали и отпустили): остановить эмоцию
 				stop(mc);
 			}
 		}
@@ -132,9 +133,18 @@ final class Emotes {
 		int R = Math.min(g.guiHeight() / 3, 120);
 		g.fill(0, 0, g.guiWidth(), g.guiHeight(), 0x70040A10);
 		int hov = hovered();
-		String title = hov >= 0 ? NAMES[hov] : (l.length == 0 ? "Нет эмоций (включите в настройках, клавиша I)" : "Выберите эмоцию");
-		int tw = mc.font.width(title);
-		g.text(mc.font, title, cx - tw / 2, cy - 4, hov >= 0 ? Neon.CYAN : Neon.DIM, true);
+		if (hov >= 0) {
+			String title = NAMES[hov];
+			g.text(mc.font, title, cx - mc.font.width(title) / 2, cy - 4, Neon.CYAN, true);
+		} else {
+			// центр колеса: «остановить эмоцию»
+			String s = l.length == 0 ? "Нет эмоций (клавиша I)" : "Остановить эмоцию";
+			int w = mc.font.width(s) + 18, h = 26;
+			int red = 0xFFFF4060;
+			Neon.panel(g, cx - w / 2, cy - h / 2, w, h, red);
+			g.fill(cx - w / 2 + 2, cy - h / 2 + 2, cx + w / 2 - 2, cy + h / 2 - 2, Neon.withAlpha(red, playing >= 0 ? 90 : 40));
+			g.text(mc.font, s, cx - mc.font.width(s) / 2, cy - 4, 0xFFFFFFFF, true);
+		}
 		for (int k = 0; k < l.length; k++) {
 			double ang = k * Math.PI * 2 / l.length;
 			int ex = cx + (int) Math.round(Math.sin(ang) * R), ey = cy - (int) Math.round(Math.cos(ang) * R);

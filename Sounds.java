@@ -22,6 +22,10 @@ final class Sounds {
 	static final SoundEvent FIRE_LOOP = ev("fire_loop");
 	static final SoundEvent WHOOSH = ev("whoosh");
 	static final SoundEvent DEBRIS = ev("debris_rain");
+	static final SoundEvent MACE_IMPACT = ev("mace_impact");
+	static final SoundEvent THUNDER = ev("thunder");
+	static final SoundEvent MACE_CHARGE = ev("mace_charge");
+	static final SoundEvent METEOR = ev("meteor");
 
 	private Sounds() { }
 

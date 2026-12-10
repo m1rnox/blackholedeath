@@ -32,6 +32,10 @@ final class ShahedFx implements DeathFx.Fx {
 	private ExplosionFx boom;
 	private boolean revived = false;
 	private boolean reviveFailed = false;
+	private int lastEngineK = -100;
+	private boolean whistled = false;
+	private double lastDist = -1;
+	private long lastDistMs = 0;
 
 	ShahedFx(ClientLevel level, Mob mob, long tick, long now) {
 		this.mob = mob;
@@ -48,9 +52,7 @@ final class ShahedFx implements DeathFx.Fx {
 		this.lookYaw = (float) Math.toDegrees(Math.atan2(-(sx - tx), (sz - tz)));
 		this.startYaw = mob.getYRot();
 		DeathFx.PROTECTED.add(mob.getId());
-		// двигатель и свист падения слышны сразу: падение короткое
-		Sounds.play(level, Sounds.SHAHED_ENGINE, sx, sy, sz, 6.0f, 1.0f);
-		Sounds.play(level, Sounds.BOMB_WHISTLE, tx, ty + 6.0, tz, 6.0f, 1.0f);
+		// звук двигателя играется короткими кусками прямо в точке, где сейчас шахед (см. tick), поэтому не отстаёт от него
 	}
 
 	private void updateTarget() {
@@ -145,6 +147,7 @@ final class ShahedFx implements DeathFx.Fx {
 				level.addParticle(ParticleTypes.SMOKE, b[0] - dx * HALF + (rnd.nextDouble() - 0.5) * 0.2,
 						b[1] - dy * HALF, b[2] - dz * HALF + (rnd.nextDouble() - 0.5) * 0.2, 0, 0.02, 0);
 			}
+			engineSound(level, b, k, now);
 			if (k >= HIT_TICK) {
 				DeathFx.PROTECTED.remove(mob.getId());
 				boom = new ExplosionFx(level, tx, ty, tz, groundBelow(), 1.3f, true, true, now);
@@ -160,6 +163,32 @@ final class ShahedFx implements DeathFx.Fx {
 		} else {
 			boom.tick(level, now);
 		}
+	}
+
+	/** Двигатель: короткие куски звука в текущей точке шахеда, высота тона с эффектом Доплера и ростом оборотов к концу. */
+	private void engineSound(ClientLevel level, double[] b, int k, long now) {
+		if (!whistled && k >= HIT_TICK - 18) {
+			whistled = true;
+			Sounds.play(level, Sounds.BOMB_WHISTLE, b[0], b[1], b[2], 5.0f, 1.0f);
+		}
+		if (k - lastEngineK < 4 || k >= HIT_TICK) {
+			return;
+		}
+		lastEngineK = k;
+		float pitch = 1.0f;
+		net.minecraft.client.player.LocalPlayer pl = net.minecraft.client.Minecraft.getInstance().player;
+		if (pl != null) {
+			double ddx = b[0] - pl.getX(), ddy = b[1] - pl.getY(), ddz = b[2] - pl.getZ();
+			double dist = Math.sqrt(ddx * ddx + ddy * ddy + ddz * ddz);
+			if (lastDist >= 0 && now > lastDistMs) {
+				double vr = (lastDist - dist) / ((now - lastDistMs) / 1000.0); // > 0: приближается
+				pitch = (float) Math.max(0.8, Math.min(1.3, 1.0 / (1.0 - Math.max(-120.0, Math.min(120.0, vr)) / 343.0)));
+			}
+			lastDist = dist;
+			lastDistMs = now;
+		}
+		float prog = (float) progress(now);
+		Sounds.play(level, Sounds.SHAHED_ENGINE, b[0], b[1], b[2], 3.5f + 3.0f * prog, pitch * (1.0f + 0.15f * prog));
 	}
 
 	/** Возвращает убранного сервером моба обратно на клиентский уровень (через рефлексию, чтобы не зависеть от версии игры). */

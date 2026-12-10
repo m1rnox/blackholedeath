@@ -16,8 +16,8 @@ import net.minecraft.network.chat.Component;
 public class SettingsScreen extends Screen {
 	private static int tab = 0;
 	private static int page = 0;
-	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Скин / FPS"};
-	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.MAGENTA};
+	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Скин / FPS"};
+	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.MAGENTA};
 
 	private static final class Item {
 		final String label;
@@ -95,6 +95,13 @@ public class SettingsScreen extends Screen {
 			}
 			case 1 -> {
 				l.add(toggle("Радужные шляпы на мобах", () -> Settings.hats, () -> Settings.hats = !Settings.hats));
+				l.add(toggle("Шляпа на игроке (видна от 3-го лица)", () -> Settings.hatPlayer, () -> Settings.hatPlayer = !Settings.hatPlayer));
+				l.add(choice("Вид шляпы", () -> Settings.hatClear ? "прозрачная" : "обычная",
+						() -> Settings.hatClear = !Settings.hatClear));
+				l.add(choice("Размер шляпы на мобах", () -> "x" + Settings.hatMobSize,
+						() -> Settings.hatMobSize = Settings.next(Settings.hatMobSize, Settings.HAT_SIZES)));
+				l.add(choice("Размер шляпы на игроке", () -> "x" + Settings.hatPlayerSize,
+						() -> Settings.hatPlayerSize = Settings.next(Settings.hatPlayerSize, Settings.HAT_SIZES)));
 				l.add(choice("Обводка игрока", () -> Settings.aura.label,
 						() -> Settings.aura = Settings.next(Settings.aura, Settings.Aura.values())));
 				l.add(color("Цвет обводки", () -> Settings.auraColor, () -> Settings.COLOR_NAMES[Settings.auraColor % Settings.COLOR_NAMES.length],
@@ -107,6 +114,7 @@ public class SettingsScreen extends Screen {
 			case 2 -> {
 				l.add(choice("На спине", () -> Settings.back.label,
 						() -> Settings.back = Settings.next(Settings.back, Settings.Back.values())));
+				l.add(toggle("Видно от 1-го лица (краем зрения)", () -> Settings.backFirstPerson, () -> Settings.backFirstPerson = !Settings.backFirstPerson));
 				l.add(choice("Цвет", () -> Settings.backColor == 0 ? "оригинальный" : Settings.COLOR_NAMES[(Settings.backColor - 1) % Settings.COLOR_NAMES.length],
 						() -> Settings.backColor = (Settings.backColor + 1) % (Settings.COLOR_NAMES.length + 1)));
 				l.add(choice("Яркость", () -> pct(Settings.backBright),
@@ -124,8 +132,11 @@ public class SettingsScreen extends Screen {
 						() -> Settings.jumpBright = Settings.next(Settings.jumpBright, Settings.LEVELS)));
 				l.add(choice("Размер (макс. 1.3 блока)", () -> "x" + Settings.jumpSize,
 						() -> Settings.jumpSize = Settings.next(Settings.jumpSize, Settings.SIZES)));
+				l.add(choice("Длина следа (сколько кругов остаётся)", () -> Settings.jumpTrail + (Settings.jumpTrail == 1 ? " круг" : " кругов"),
+						() -> Settings.jumpTrail = Settings.next(Settings.jumpTrail, Settings.TRAILS)));
 			}
 			case 4 -> {
+				l.add(toggle("Эпичная анимация: убийство булавой с 1 удара", () -> Settings.maceFx, () -> Settings.maceFx = !Settings.maceFx));
 				l.add(toggle("Здоровье цели под прицелом", () -> Settings.hpBar, () -> Settings.hpBar = !Settings.hpBar));
 				l.add(choice("Размер блока здоровья", () -> Settings.HP_SIZE_NAMES[Settings.hpSize],
 						() -> Settings.hpSize = (Settings.hpSize + 1) % 3));
@@ -175,6 +186,19 @@ public class SettingsScreen extends Screen {
 				l.add(choice("Размер частиц", () -> Settings.AIRSIZE_NAMES[Settings.airSize],
 						() -> Settings.airSize = (Settings.airSize + 1) % 3));
 				l.add(new Item("Частицы летают вокруг вас в воздухе. При слабом ПК выберите «Мало».", null, null, null, null));
+			}
+			case 7 -> {
+				l.add(toggle("Звёзды (мерцающие)", () -> Settings.skyStars, () -> Settings.skyStars = !Settings.skyStars));
+				l.add(toggle("Светящиеся шары (боке)", () -> Settings.skyOrbs, () -> Settings.skyOrbs = !Settings.skyOrbs));
+				l.add(toggle("Северное сияние", () -> Settings.skyAurora, () -> Settings.skyAurora = !Settings.skyAurora));
+				l.add(toggle("Ленты света", () -> Settings.skyRibbons, () -> Settings.skyRibbons = !Settings.skyRibbons));
+				l.add(toggle("Спираль из пикселей", () -> Settings.skySpiral, () -> Settings.skySpiral = !Settings.skySpiral));
+				l.add(color("Цвет частиц неба", () -> Settings.skyColor == 0 ? 0 : Settings.skyColor - 1,
+						() -> Settings.skyColor == 0 ? "естественный" : Settings.COLOR_NAMES[(Settings.skyColor - 1) % Settings.COLOR_NAMES.length],
+						() -> Settings.skyColor = (Settings.skyColor + 1) % (Settings.COLOR_NAMES.length + 1)));
+				l.add(choice("Количество", () -> Settings.AMOUNT_NAMES[Settings.skyAmount], () -> Settings.skyAmount = (Settings.skyAmount + 1) % 3));
+				l.add(toggle("Метеориты (случайно падают)", () -> Settings.skyMeteors, () -> Settings.skyMeteors = !Settings.skyMeteors));
+				l.add(choice("Как часто метеориты", () -> Settings.METEOR_NAMES[Settings.meteorRate], () -> Settings.meteorRate = (Settings.meteorRate + 1) % 3));
 			}
 			default -> {
 				l.add(choice("Скин (виден только вам)", () -> Settings.skin.label,

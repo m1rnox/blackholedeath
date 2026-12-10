@@ -112,6 +112,19 @@ final class Settings {
 	static int bolts = 16;
 	// шляпы и обводка
 	static boolean hats = true;
+	static boolean backFirstPerson = false;
+	static boolean maceFx = true;
+	static boolean skyStars = false, skyOrbs = false, skyAurora = false, skyRibbons = false, skySpiral = false, skyMeteors = false;
+	static int skyColor = 0;
+	static int skyAmount = 1;
+	static int meteorRate = 1;
+	static final float[] METEOR_PERIOD = {9f, 4.5f, 2f};
+	static final String[] METEOR_NAMES = {"Редко", "Средне", "Часто"};
+	static boolean hatPlayer = true;
+	static boolean hatClear = false;
+	static float hatMobSize = 1.0f;
+	static float hatPlayerSize = 1.0f;
+	static final float[] HAT_SIZES = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f};
 	static Aura aura = Aura.GLOW;
 	static int auraColor = 9;
 	static float auraBright = 1.0f;
@@ -126,6 +139,9 @@ final class Settings {
 	static int jumpColor = 4;
 	static float jumpBright = 1.0f;
 	static float jumpSize = 1.0f;
+	/** Сколько кругов оставлять после прыжков (1, 3, 5 или 10). */
+	static int jumpTrail = 3;
+	static final int[] TRAILS = {1, 3, 5, 10};
 	// скин
 	static Skin skin = Skin.NONE;
 	// PvP
@@ -235,6 +251,21 @@ final class Settings {
 		darkness = flt(p, "darkness", darkness);
 		bolts = (int) flt(p, "bolts", bolts);
 		hats = bool(p, "hats", hats);
+		backFirstPerson = bool(p, "backFirstPerson", backFirstPerson);
+		maceFx = bool(p, "maceFx", maceFx);
+		skyStars = bool(p, "skyStars", skyStars);
+		skyOrbs = bool(p, "skyOrbs", skyOrbs);
+		skyAurora = bool(p, "skyAurora", skyAurora);
+		skyRibbons = bool(p, "skyRibbons", skyRibbons);
+		skySpiral = bool(p, "skySpiral", skySpiral);
+		skyMeteors = bool(p, "skyMeteors", skyMeteors);
+		skyColor = (int) flt(p, "skyColor", skyColor);
+		skyAmount = Math.max(0, Math.min(2, (int) flt(p, "skyAmount", skyAmount)));
+		meteorRate = Math.max(0, Math.min(2, (int) flt(p, "meteorRate", meteorRate)));
+		hatPlayer = bool(p, "hatPlayer", hatPlayer);
+		hatClear = bool(p, "hatClear", hatClear);
+		hatMobSize = flt(p, "hatMobSize", hatMobSize);
+		hatPlayerSize = flt(p, "hatPlayerSize", hatPlayerSize);
 		aura = enumOf(Aura.values(), p.getProperty("aura"), aura);
 		auraColor = (int) flt(p, "auraColor", auraColor);
 		auraBright = flt(p, "auraBright", auraBright);
@@ -247,6 +278,7 @@ final class Settings {
 		jumpColor = (int) flt(p, "jumpColor", jumpColor);
 		jumpBright = flt(p, "jumpBright", jumpBright);
 		jumpSize = flt(p, "jumpSize", jumpSize);
+		jumpTrail = (int) flt(p, "jumpTrail", jumpTrail);
 		skin = enumOf(Skin.values(), p.getProperty("skin"), skin);
 		quality = Math.max(0, Math.min(2, (int) flt(p, "quality", quality)));
 		hpBar = bool(p, "hpBar", hpBar);
@@ -277,6 +309,21 @@ final class Settings {
 		p.setProperty("darkness", String.valueOf(darkness));
 		p.setProperty("bolts", String.valueOf(bolts));
 		p.setProperty("hats", String.valueOf(hats));
+		p.setProperty("backFirstPerson", String.valueOf(backFirstPerson));
+		p.setProperty("maceFx", String.valueOf(maceFx));
+		p.setProperty("skyStars", String.valueOf(skyStars));
+		p.setProperty("skyOrbs", String.valueOf(skyOrbs));
+		p.setProperty("skyAurora", String.valueOf(skyAurora));
+		p.setProperty("skyRibbons", String.valueOf(skyRibbons));
+		p.setProperty("skySpiral", String.valueOf(skySpiral));
+		p.setProperty("skyMeteors", String.valueOf(skyMeteors));
+		p.setProperty("skyColor", String.valueOf(skyColor));
+		p.setProperty("skyAmount", String.valueOf(skyAmount));
+		p.setProperty("meteorRate", String.valueOf(meteorRate));
+		p.setProperty("hatPlayer", String.valueOf(hatPlayer));
+		p.setProperty("hatClear", String.valueOf(hatClear));
+		p.setProperty("hatMobSize", String.valueOf(hatMobSize));
+		p.setProperty("hatPlayerSize", String.valueOf(hatPlayerSize));
 		p.setProperty("aura", aura.name());
 		p.setProperty("auraColor", String.valueOf(auraColor));
 		p.setProperty("auraBright", String.valueOf(auraBright));
@@ -289,6 +336,7 @@ final class Settings {
 		p.setProperty("jumpColor", String.valueOf(jumpColor));
 		p.setProperty("jumpBright", String.valueOf(jumpBright));
 		p.setProperty("jumpSize", String.valueOf(jumpSize));
+		p.setProperty("jumpTrail", String.valueOf(jumpTrail));
 		p.setProperty("skin", skin.name());
 		p.setProperty("quality", String.valueOf(quality));
 		p.setProperty("hpBar", String.valueOf(hpBar));

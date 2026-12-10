@@ -21,7 +21,7 @@ final class Backpack {
 		float a = Tracker.alpha(now);
 		double px = Tracker.PLAYER.x(a), py = Tracker.PLAYER.y(a), pz = Tracker.PLAYER.z(a);
 		double dx = cam.x - px, dy = cam.y - (py + 1.6), dz = cam.z - pz;
-		if (dx * dx + dy * dy + dz * dz < 1.1 * 1.1) {
+		if (!Settings.backFirstPerson && dx * dx + dy * dy + dz * dz < 1.1 * 1.1) {
 			return;
 		}
 		long dt = lastMs == 0 ? 16 : Math.max(1, Math.min(100, now - lastMs));
@@ -145,6 +145,29 @@ final class Backpack {
 			g.quad(L[i], C[i], C[i + 1], L[i + 1], cEdge[i], cMid[i], cMid[i + 1], cEdge[i + 1]);
 			g.quad(C[i], R[i], R[i + 1], C[i + 1], cMid[i], cEdge[i], cEdge[i + 1], cMid[i + 1]);
 		}
+		if (aB >= 60) {
+			// детали пера: бородки (тонкие косые линии к кончику), стержень и светлая кайма
+			for (int i = 0; i < n; i++) {
+				float u = i / (float) n;
+				int al = Math.round(aB + (aT - aB) * u);
+				int dark = fcol(b, m, tp, u, Math.min(255, al), 0.55f * bright);
+				int lite = fcol(b, m, tp, u, Math.min(255, al), 1.3f * bright);
+				float d = 0.0045f;
+				for (int sd = -1; sd <= 1; sd += 2) {
+					float[] e0 = sd < 0 ? L[i] : R[i], e1 = sd < 0 ? L[i + 1] : R[i + 1];
+					float[] c0 = Gfx.p(cx[i], cy[i], 0.0015f), c1 = Gfx.p(e1[0], e1[1], 0.0015f);
+					g.quad(c0, Gfx.p(cx[i] + d, cy[i] + d, 0.0015f), Gfx.p(e1[0] + d, e1[1] + d, 0.0015f), c1, dark, dark, dark, dark);
+					if (i > 1 && i % 3 == 0) {
+						float[] m0 = Gfx.p((cx[i] + e0[0]) * 0.5f, (cy[i] + e0[1]) * 0.5f, 0.002f);
+						float[] m1 = Gfx.p((cx[i + 1] + e1[0]) * 0.5f, (cy[i + 1] + e1[1]) * 0.5f, 0.002f);
+						g.quad(m0, Gfx.p(m0[0] + d, m0[1] + d, 0.002f), Gfx.p(m1[0] + d, m1[1] + d, 0.002f), m1, lite, lite, lite, lite);
+					}
+				}
+				float[] r0 = Gfx.p(cx[i], cy[i], 0.0025f), r1 = Gfx.p(cx[i + 1], cy[i + 1], 0.0025f);
+				g.quad(Gfx.p(r0[0], r0[1] - 0.004f, 0.0025f), Gfx.p(r0[0], r0[1] + 0.004f, 0.0025f), Gfx.p(r1[0], r1[1] + 0.003f, 0.0025f),
+						Gfx.p(r1[0], r1[1] - 0.003f, 0.0025f), lite, lite, lite, lite);
+			}
+		}
 		g.pop();
 	}
 
@@ -158,10 +181,9 @@ final class Backpack {
 			g.translate(0.13f, 0f, 0f);
 			g.rotY(0.38f);
 			g.rotZ(flap);
-			if (b == Settings.Back.PHOENIX || b == Settings.Back.CRYSTAL) {
-				wingPass(g, b, t, pal, true);
-			}
+			wingPass(g, b, t, pal, true);
 			wingPass(g, b, t, pal, false);
+			skeleton(g, b, t, pal);
 			if (b == Settings.Back.PHOENIX) {
 				embers(g, t, pal, side);
 			} else if (b == Settings.Back.CRYSTAL) {
@@ -181,15 +203,46 @@ final class Backpack {
 		}
 	}
 
+	/** Кости крыла (плечо, предплечье, кисть), суставы и коготь/кристаллы, плюс пальцевые перья (алула). */
+	private static void skeleton(Gfx g, Settings.Back b, float t, int[][] pal) {
+		float[] sh = Gfx.p(0f, 0f, 0.012f), el = Gfx.p(W * 0.42f, H * 0.34f, 0.014f), wr = Gfx.p(W * 0.98f, H * 0.66f, 0.014f);
+		int[] bone = b == Settings.Back.PHOENIX ? mul(pal[0], 0.55f) : b == Settings.Back.CRYSTAL ? pal[3] : new int[] {245, 236, 220};
+		int[] joint = b == Settings.Back.PHOENIX ? pal[2] : b == Settings.Back.CRYSTAL ? pal[2] : new int[] {255, 215, 120};
+		g.tube(sh, el, 0.045f, 0.036f, 8, Gfx.rgbA(bone, 255), true);
+		g.tube(el, wr, 0.036f, 0.026f, 8, Gfx.rgbA(bone, 255), true);
+		g.sphere(0.055f, 0.055f, 0.055f, Gfx.rgbA(joint, 255), 2, 6, true);
+		g.push();
+		g.translate(el[0], el[1], el[2]);
+		g.sphere(0.05f, 0.05f, 0.05f, Gfx.rgbA(joint, 255), 2, 6, true);
+		g.pop();
+		g.push();
+		g.translate(wr[0], wr[1], wr[2]);
+		g.sphere(0.045f, 0.045f, 0.045f, Gfx.rgbA(joint, 255), 2, 6, true);
+		if (b == Settings.Back.PHOENIX) {
+			g.rotZ(0.9f);
+			g.tube(Gfx.p(0f, 0f, 0f), Gfx.p(0.2f, 0.05f, 0f), 0.03f, 0.004f, 6, Gfx.argb(255, 40, 14, 10), true);
+		} else if (b == Settings.Back.CRYSTAL) {
+			g.rotZ(0.7f);
+			g.sphere(0.04f, 0.22f, 0.04f, Gfx.rgbA(pal[2], 235), 2, 5, true);
+		}
+		g.pop();
+		// пальцевые (алула) перья у запястья
+		int[] bs = pal[0], md = pal[1], tp = pal[2];
+		for (int i = 0; i < 3; i++) {
+			feather(g, W * 0.92f, H * 0.62f, 0.02f, (float) Math.toRadians(78.0 + 14.0 * i) + 0.04f * (float) Math.sin(t * 3f + i), 0.34f - 0.05f * i,
+					0.045f, -0.25f, bs, md, tp, 235, 220, 0.2f, 0.8f, 1.05f);
+		}
+	}
+
 	private static void wingPass(Gfx g, Settings.Back b, float t, int[][] pal, boolean glow) {
 		int nP, nS, nC, aB, aT;
 		float widP, widS, serr, sharp, bend;
 		if (b == Settings.Back.PHOENIX) {
-			nP = 9; nS = 11; nC = 2; widP = 0.085f; widS = 0.09f; serr = 0.35f; sharp = 0.9f; bend = -0.32f; aB = 240; aT = 215;
+			nP = 10; nS = 12; nC = 3; widP = 0.085f; widS = 0.09f; serr = 0.35f; sharp = 0.9f; bend = -0.32f; aB = 240; aT = 215;
 		} else if (b == Settings.Back.CRYSTAL) {
-			nP = 8; nS = 9; nC = 1; widP = 0.06f; widS = 0.065f; serr = 0f; sharp = 0.75f; bend = -0.12f; aB = 225; aT = 205;
+			nP = 9; nS = 10; nC = 2; widP = 0.06f; widS = 0.065f; serr = 0f; sharp = 0.75f; bend = -0.12f; aB = 225; aT = 205;
 		} else {
-			nP = 9; nS = 12; nC = 3; widP = 0.11f; widS = 0.12f; serr = 0.1f; sharp = 0.5f; bend = -0.22f; aB = 245; aT = 235;
+			nP = 11; nS = 14; nC = 4; widP = 0.1f; widS = 0.12f; serr = 0.1f; sharp = 0.5f; bend = -0.22f; aB = 245; aT = 235;
 		}
 		int[] bs = pal[0], md = pal[1], tp = pal[2];
 		float wm = 1f, lm = 1f;

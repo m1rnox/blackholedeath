@@ -34,8 +34,8 @@ final class ExplosionFx {
 		this.nextFireSound = now + 3600;
 
 		level.addParticle(ParticleTypes.EXPLOSION, x, y, z, 0, 0, 0);
-		Sounds.play(level, fire ? Sounds.EXPLOSION : Sounds.EXPLOSION_AIR, x, y, z, 8.0f, 1.0f, true);
-		Sounds.play(level, Sounds.DEBRIS, x, y, z, 4.0f, 1.0f, true);
+		Sounds.play(level, fire ? Sounds.EXPLOSION : Sounds.EXPLOSION_AIR, x, y, z, 8.0f, 1.0f, false);
+		Sounds.play(level, Sounds.DEBRIS, x, y, z, 4.0f, 1.0f, false);
 		if (fire) {
 			Sounds.play(level, Sounds.FIRE_LOOP, x, groundY, z, 4.0f, 1.0f);
 		}
@@ -155,18 +155,18 @@ final class ExplosionFx {
 		if (u < 0.25f) {
 			float t = u / 0.25f;
 			r = 255f;
-			gg = Gfx.lerp(238f, 175f, t);
-			b = Gfx.lerp(150f, 70f, t);
+			gg = Gfx.lerp(214f, 150f, t);
+			b = Gfx.lerp(110f, 40f, t);
 		} else if (u < 0.6f) {
 			float t = (u - 0.25f) / 0.35f;
-			r = 255f;
-			gg = Gfx.lerp(175f, 105f, t);
-			b = Gfx.lerp(70f, 70f, t);
+			r = Gfx.lerp(255f, 238f, t);
+			gg = Gfx.lerp(150f, 88f, t);
+			b = Gfx.lerp(40f, 34f, t);
 		} else {
 			float t = Math.min(1f, (u - 0.6f) / 0.4f);
-			r = Gfx.lerp(255f, 190f, t);
-			gg = Gfx.lerp(105f, 105f, t);
-			b = Gfx.lerp(70f, 150f, t);
+			r = Gfx.lerp(238f, 150f, t);
+			gg = Gfx.lerp(88f, 48f, t);
+			b = Gfx.lerp(34f, 46f, t);
 		}
 		return Gfx.argb(alpha, Math.round(r), Math.round(gg), Math.round(b));
 	}
@@ -191,9 +191,9 @@ final class ExplosionFx {
 			b = Gfx.lerp(20f, 12f, t);
 		} else {
 			float t = Math.min(1f, (u - 0.8f) / 0.2f);
-			r = Gfx.lerp(150f, 44f, t);
-			gg = Gfx.lerp(34f, 38f, t);
-			b = Gfx.lerp(12f, 36f, t);
+			r = Gfx.lerp(150f, 26f, t);
+			gg = Gfx.lerp(34f, 24f, t);
+			b = Gfx.lerp(12f, 22f, t);
 		}
 		return Gfx.argb(alpha, Math.round(r), Math.round(gg), Math.round(b));
 	}
@@ -261,7 +261,7 @@ final class ExplosionFx {
 		float t = age / 1000f;
 		float y0 = (float) (y - groundY);
 		float pq = Settings.particles();
-		int n = Math.round(26 + 44 * pq);
+		int n = Math.round(34 + 56 * pq);
 		for (int i = 0; i < n; i++) {
 			float ti = t - rh(i, 31) * 0.5f;
 			if (ti < 0f) {
@@ -282,9 +282,9 @@ final class ExplosionFx {
 			float py = y0 * 0.6f + rise;
 			float size = scale * (0.7f + 1.7f * Gfx.smooth(u)) * (0.8f + 0.5f * rh(i, 36));
 			float hot = Math.max(0f, 1f - ti / 0.9f);
-			float base = Gfx.lerp(40f, 80f, Gfx.clamp01(py / (8f * scale))) + rh(i, 37) * 10f;
-			int rr = Math.round(base + 125f * hot), gg = Math.round(base + 38f * hot), bb = Math.round(base + 6f * hot);
-			float al = 0.62f * Gfx.smooth(ti / 0.25f) * (1f - Gfx.smooth((u - 0.5f) / 0.5f));
+			float base = Gfx.lerp(12f, 40f, Gfx.clamp01(py / (8f * scale))) + rh(i, 37) * 9f;
+			int rr = Math.round(base + 150f * hot), gg = Math.round(base + 46f * hot), bb = Math.round(base + 6f * hot);
+			float al = 0.84f * Gfx.smooth(ti / 0.25f) * (1f - Gfx.smooth((u - 0.55f) / 0.45f));
 			g.disc(Gfx.p(px, py, pz), size, cam, Gfx.argb(Math.round(255 * al), rr, gg, bb), Gfx.argb(0, rr, gg, bb));
 		}
 	}
@@ -404,7 +404,7 @@ final class ExplosionFx {
 		float T = fa / 1000f;
 		float pq = Settings.particles();
 		// тёмный дым над огнём
-		int ms = Math.round(6 + 8 * pq);
+		int ms = Math.round(9 + 11 * pq);
 		for (int i = 0; i < ms; i++) {
 			float L = 1.8f + rh(i, 11) * 1.4f;
 			float c = (T + rh(i, 12) * L) / L;
@@ -416,8 +416,8 @@ final class ExplosionFx {
 			float pz = (float) Math.sin(ang) * dist;
 			float py = scale * (0.9f + 3.4f * tau);
 			float sz = scale * (0.45f + 1.3f * tau);
-			float al = f * 0.36f * Gfx.smooth(tau / 0.2f) * (1f - Gfx.smooth((tau - 0.5f) / 0.5f));
-			g.disc(Gfx.p(px, py, pz), sz, cam, Gfx.argb(Math.round(255 * al), 46, 42, 40), Gfx.argb(0, 40, 38, 36));
+			float al = f * 0.6f * Gfx.smooth(tau / 0.2f) * (1f - Gfx.smooth((tau - 0.5f) / 0.5f));
+			g.disc(Gfx.p(px, py, pz), sz * 1.15f, cam, Gfx.argb(Math.round(255 * al), 20, 18, 18), Gfx.argb(0, 16, 15, 15));
 		}
 		// высокие тонкие языки пламени (как огонь в Minecraft): жёлто-белое основание, оранжевая середина, розовые кончики
 		int nc = Math.round(5 + 5 * pq);
@@ -444,9 +444,9 @@ final class ExplosionFx {
 			float topY = H + 0.3f * scale;
 			for (int k = 0; k < 3; k++) {
 				float ph = (T * 0.5f + rh(c, 60 + k) + k * 0.33f) % 1f;
-				float al = f * 0.32f * (1f - ph) * Gfx.smooth(ph / 0.15f);
+				float al = f * 0.55f * (1f - ph) * Gfx.smooth(ph / 0.15f);
 				g.disc(Gfx.p(bx + Gfx.fsin(T + c + k) * 0.25f * scale, topY + ph * 2.2f * scale, bz), scale * (0.35f + 0.8f * ph), cam,
-						Gfx.argb(Math.round(255 * al), 78, 88, 108), Gfx.argb(0, 70, 80, 100));
+						Gfx.argb(Math.round(255 * al), 26, 24, 24), Gfx.argb(0, 22, 20, 20));
 			}
 		}
 		// ровное свечение у основания

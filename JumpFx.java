@@ -10,7 +10,10 @@ import net.minecraft.client.Minecraft;
 
 /** Круг, звезда, круг сатаны и т.п. плавно расширяются там, где игрок приземлился после прыжка. */
 final class JumpFx {
-	private static final long LIFE_MS = 1700;
+	/** Сколько живёт след: чем больше кругов разрешено оставлять, тем дольше они держатся. */
+	private static long lifeMs() {
+		return 1700L + (Settings.jumpTrail - 1) * 450L;
+	}
 
 	private static final class Ring {
 		final double x, y, z;
@@ -54,9 +57,12 @@ final class JumpFx {
 		}
 		wasGround = ground;
 		for (Iterator<Ring> it = RINGS.iterator(); it.hasNext();) {
-			if (now - it.next().startMs > LIFE_MS) {
+			if (now - it.next().startMs > lifeMs()) {
 				it.remove();
 			}
+		}
+		while (RINGS.size() > Settings.jumpTrail) {
+			RINGS.remove(0);
 		}
 	}
 
@@ -69,7 +75,7 @@ final class JumpFx {
 			if (R < 0.02f) {
 				continue;
 			}
-			float alpha = Gfx.smooth(age / 180f) * (1f - Gfx.smooth((age - 1100) / 600f));
+			float alpha = Gfx.smooth(age / 180f) * (1f - Gfx.smooth((age - (lifeMs() - 650)) / 650f));
 			if (alpha <= 0.01f) {
 				continue;
 			}
@@ -78,7 +84,7 @@ final class JumpFx {
 					: Settings.color(Settings.jumpColor, now, Settings.jumpBright);
 			float spin = age * 0.0006f * (r.shape == Settings.Jump.SATAN ? 0.5f : 1f);
 			float cs = (float) Math.cos(spin), sn = (float) Math.sin(spin);
-			float hw = 0.035f + 0.015f * Math.min(1f, R);
+			float hw = 0.013f + 0.006f * Math.min(1f, R);
 
 			g.push();
 			g.world(r.x, r.y, r.z);
@@ -95,8 +101,8 @@ final class JumpFx {
 					float x1 = line[1 + j * 2], z1 = line[2 + j * 2];
 					float ax = (x0 * cs - z0 * sn) * R, az = (x0 * sn + z0 * cs) * R;
 					float bx = (x1 * cs - z1 * sn) * R, bz = (x1 * sn + z1 * cs) * R;
-					g.groundStroke(ax, az, bx, bz, hw * 2.6f, Gfx.argb(Math.round(55 * alpha), rgb[0], rgb[1], rgb[2]));
-					g.groundStroke(ax, az, bx, bz, hw, Gfx.argb(Math.round(235 * alpha), rgb[0], rgb[1], rgb[2]));
+					g.groundStroke(ax, az, bx, bz, hw * 2.4f, Gfx.argb(Math.round(34 * alpha), rgb[0], rgb[1], rgb[2]));
+					g.groundStroke(ax, az, bx, bz, hw, Gfx.argb(Math.round(225 * alpha), rgb[0], rgb[1], rgb[2]));
 				}
 			}
 			g.pop();
@@ -207,15 +213,64 @@ final class JumpFx {
 		return line(true, java.util.Arrays.copyOf(xz, k));
 	}
 
+	/** Руны и знаки в клетке от -1 до 1 (ось y направлена от центра круга наружу). */
+	private static final float[][][] RUNES = {
+		{{-0.5f, -1, -0.5f, 1}, {-0.5f, 0.5f, 0.5f, 1}, {-0.5f, 0, 0.5f, 0.5f}},
+		{{-0.6f, 1, -0.6f, -1, 0.6f, -0.4f, 0.6f, -1}},
+		{{-0.5f, -1, -0.5f, 1}, {-0.5f, 0.6f, 0.6f, 0.1f, -0.5f, -0.4f}},
+		{{-0.5f, -1, -0.5f, 1, 0.6f, 0.5f}, {-0.5f, 0.2f, 0.6f, -0.3f}},
+		{{-0.5f, -1, -0.5f, 1, 0.5f, 0.5f, -0.5f, 0}, {-0.5f, 0, 0.6f, -1}},
+		{{0.6f, 0.7f, -0.5f, 0, 0.6f, -0.7f}},
+		{{-0.6f, -1, 0.6f, 1}, {-0.6f, 1, 0.6f, -1}},
+		{{-0.5f, -1, -0.5f, 1, 0.5f, 0.4f, -0.5f, -0.2f}},
+		{{-0.5f, -1, -0.5f, 1}, {0.5f, -1, 0.5f, 1}, {-0.5f, 0.2f, 0.5f, -0.2f}},
+		{{0, -1, 0, 1}, {-0.6f, 0.8f, 0, 0, 0.6f, 0.8f}},
+		{{0.4f, 1, -0.4f, 0.3f, 0.4f, -0.3f, -0.4f, -1}},
+		{{0, -1, 0, 1, -0.6f, 0.4f}, {0, 1, 0.6f, 0.4f}},
+		{{-0.5f, -1, -0.5f, 1, 0.5f, 0.5f, -0.5f, 0, 0.5f, -0.5f, -0.5f, -1}},
+		{{-0.7f, -0.8f, 0.7f, -0.8f, 0, 0.8f, -0.7f, -0.8f}, {0, -0.15f, 0, 0.2f}},
+		{{-0.6f, 0, 0, 0.8f, 0.6f, 0, 0, -0.8f, -0.6f, 0}, {0, -0.2f, 0, 0.2f}},
+		{{-0.6f, 0.9f, 0.6f, 0.9f}, {0, 0.9f, 0, -0.9f}, {-0.6f, -0.3f, 0.6f, -0.3f}},
+		{{-0.55f, -0.9f, -0.55f, 0.9f}, {0.55f, -0.9f, 0.55f, 0.9f}, {-0.55f, 0.9f, 0.55f, -0.9f}},
+		{{0.6f, 0.8f, -0.5f, 0.8f, -0.5f, -0.8f, 0.6f, -0.8f}, {-0.5f, 0, 0.3f, 0}}
+	};
+
+	/** Ставит руну в точку (cx, cz); up - единичный вектор "вверх" руны, размер size. */
+	private static void rune(List<float[]> L, int id, float cx, float cz, float upx, float upz, float size) {
+		float rx = upz, rz = -upx; // вправо от направления "вверх"
+		for (float[] pl : RUNES[id % RUNES.length]) {
+			float[] pts = new float[pl.length];
+			for (int k = 0; k < pl.length; k += 2) {
+				float u = pl[k] * size, v = pl[k + 1] * size;
+				pts[k] = cx + rx * u + upx * v;
+				pts[k + 1] = cz + rz * u + upz * v;
+			}
+			L.add(line(false, pts));
+		}
+	}
+
 	private static void buildSatan(List<float[]> L) {
-		L.add(circle(1.0f, 72));
-		L.add(circle(0.88f, 72));
-		// пентаграмма
+		// внешнее кольцо с полосой рун, как в настоящих печатях
+		L.add(circle(1.0f, 96));
+		L.add(circle(0.985f, 96));
+		L.add(circle(0.9f, 96));
+		L.add(circle(0.885f, 96));
+		int count = 44;
+		for (int i = 0; i < count; i++) {
+			float a = Gfx.TAU * (i + 0.5f) / count;
+			float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
+			rune(L, (i * 5 + (i / 7)) % RUNES.length, ca * 0.943f, sa * 0.943f, ca, sa, 0.034f);
+			// разделители между рунами
+			float b = Gfx.TAU * i / count;
+			L.add(line(false, (float) Math.cos(b) * 0.9f, (float) Math.sin(b) * 0.9f, (float) Math.cos(b) * 0.985f, (float) Math.sin(b) * 0.985f));
+		}
+		// пентаграмма во внутреннем круге
+		L.add(circle(0.84f, 80));
 		float[] v = new float[10];
 		for (int i = 0; i < 5; i++) {
 			float a = (float) (-Math.PI / 2.0 + Math.PI * 2.0 * i / 5.0);
-			v[i * 2] = (float) Math.cos(a) * 0.88f;
-			v[i * 2 + 1] = (float) Math.sin(a) * 0.88f;
+			v[i * 2] = (float) Math.cos(a) * 0.84f;
+			v[i * 2 + 1] = (float) Math.sin(a) * 0.84f;
 		}
 		int[] order = {0, 2, 4, 1, 3};
 		float[] star = new float[10];
@@ -224,32 +279,27 @@ final class JumpFx {
 			star[i * 2 + 1] = v[order[i] * 2 + 1];
 		}
 		L.add(line(true, star));
-		// "надпись" по кольцу
-		for (int i = 0; i < 40; i++) {
-			float a = Gfx.TAU * i / 40f;
-			float r0 = 0.9f, r1 = 0.9f + (0.05f + 0.05f * ((i * 7) % 3) / 2f);
-			L.add(line(false, (float) Math.cos(a) * r0, (float) Math.sin(a) * r0,
-					(float) Math.cos(a) * r1, (float) Math.sin(a) * r1));
-		}
-		// руны внутри лучей
-		float[][][] glyphs = {
-			{{-1, 0, 1, 0}, {0, -1, 0, 1}},
-			{{0, 1, -0.9f, -0.8f, 0.9f, -0.8f, 0, 1}},
-			{{-0.8f, 1, 0, 0, 0.8f, 1}, {0, 0, 0, -1}},
-			{{-0.8f, -0.8f, 0.8f, -0.4f, -0.8f, 0.4f, 0.8f, 0.8f}},
-			{{-0.9f, 0.8f, -0.9f, -0.2f, 0, -0.8f, 0.9f, -0.2f, 0.9f, 0.8f}, {0, -0.8f, 0, 1}}
-		};
+		L.add(circle(0.34f, 48));
+		L.add(circle(0.3f, 48));
+		// руны в лучах звезды и маленькие круги в её вершинах
 		for (int i = 0; i < 5; i++) {
 			float a = (float) (-Math.PI / 2.0 + Math.PI * 2.0 * i / 5.0);
-			float cx = (float) Math.cos(a) * 0.55f, cz = (float) Math.sin(a) * 0.55f;
-			for (float[] gl : glyphs[i]) {
-				float[] pts = new float[gl.length];
-				for (int k = 0; k < gl.length; k += 2) {
-					pts[k] = cx + gl[k] * 0.1f;
-					pts[k + 1] = cz + gl[k + 1] * 0.1f;
-				}
-				L.add(line(false, pts));
-			}
+			float ca = (float) Math.cos(a), sa = (float) Math.sin(a);
+			L.add(circle2(ca * 0.84f, sa * 0.84f, 0.05f, 16));
+			rune(L, i * 3 + 1, ca * 0.58f, sa * 0.58f, ca, sa, 0.075f);
+			// внутренние руны у центра между лучами
+			float b = a + Gfx.TAU / 10f;
+			rune(L, i * 3 + 7, (float) Math.cos(b) * 0.2f, (float) Math.sin(b) * 0.2f, (float) Math.cos(b), (float) Math.sin(b), 0.05f);
 		}
+	}
+
+	private static float[] circle2(float cx, float cz, float r, int n) {
+		float[] xz = new float[n * 2];
+		for (int i = 0; i < n; i++) {
+			float a = Gfx.TAU * i / n;
+			xz[i * 2] = cx + (float) Math.cos(a) * r;
+			xz[i * 2 + 1] = cz + (float) Math.sin(a) * r;
+		}
+		return line(true, xz);
 	}
 }

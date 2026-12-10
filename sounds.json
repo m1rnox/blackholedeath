@@ -88,5 +88,25 @@
   "sounds": [
    "blackholedeath:debris_rain"
   ]
+ },
+ "mace_impact": {
+  "sounds": [
+   "blackholedeath:mace_impact"
+  ]
+ },
+ "thunder": {
+  "sounds": [
+   "blackholedeath:thunder"
+  ]
+ },
+ "mace_charge": {
+  "sounds": [
+   "blackholedeath:mace_charge"
+  ]
+ },
+ "meteor": {
+  "sounds": [
+   "blackholedeath:meteor"
+  ]
  }
 }

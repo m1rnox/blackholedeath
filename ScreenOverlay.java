@@ -25,6 +25,7 @@ final class ScreenOverlay {
 
 		Pvp.extract(graphics, mc);
 		Emotes.extract(graphics, mc);
+		MaceFx.extract(graphics, mc);
 
 		Vec3 eye = mc.player.getEyePosition();
 		Vec3 look = mc.player.getLookAngle();

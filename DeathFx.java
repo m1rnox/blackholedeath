@@ -37,6 +37,7 @@ final class DeathFx {
 	private static final Set<Integer> STARTED = new HashSet<>();
 	/** Мобы, в которых летит Шахед: их нельзя ударить, они ещё "живы". */
 	static final Set<Integer> PROTECTED = new HashSet<>();
+	private static final Set<Integer> SUPPRESS = new HashSet<>();
 	private static int lastAttackedId = -1;
 	private static long lastAttackTick = -1000;
 	private static long currentTick = 0;
@@ -53,25 +54,40 @@ final class DeathFx {
 			if (mc.player != null && player == mc.player) {
 				lastAttackedId = entity.getId();
 				Pvp.onAttack(entity);
+				MaceFx.onAttack(mc, entity, currentTick);
 				lastAttackTick = currentTick;
 			}
 			return InteractionResult.PASS;
 		});
 	}
 
+	/** Не запускать обычную анимацию смерти для этой сущности (её уже заняла булава). */
+	static void suppress(int id) {
+		SUPPRESS.add(id);
+		STARTED.add(id);
+	}
+
+	static void add(Fx fx) {
+		FX.add(fx);
+	}
+
 	static void reset() {
+		MaceFx.reset();
+		SUPPRESS.clear();
 		FX.clear();
 		STARTED.clear();
 		PROTECTED.clear();
 	}
 
 	static void forget(int id) {
+		SUPPRESS.remove(id);
 		STARTED.remove(id);
 		PROTECTED.remove(id);
 	}
 
 	static void tick(Minecraft mc, ClientLevel level, long tick, long now) {
 		currentTick = tick;
+		MaceFx.tick(mc, level, tick, now);
 
 		if (Settings.death != Settings.Death.OFF) {
 			for (Mob mob : new ArrayList<>(Tracker.MOBS.values())) {
