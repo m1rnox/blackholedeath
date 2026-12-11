@@ -394,7 +394,34 @@ final class Knives {
 		} catch (Exception ignored) {
 			// без звуков нож всё равно работает
 		}
+		// у бабочки при доставании звук бабочки, а не обычного ножа
+		List<Object[]> bd = new ArrayList<>();
+		bd.add(new Object[] {0.0f, "bq_bfly_bknife_look02_a"});
+		bd.add(new Object[] {0.2f, "bq_bfly_bknife_look02_ab__c0"});
+		bd.add(new Object[] {0.5f, "bq_bfly_bknife_look02_ab__c1"});
+		sndMap.put("butterfly draw", bd);
 		return sndMap;
+	}
+
+	private static java.lang.reflect.Method viewYM, viewXM;
+	private static boolean viewTried;
+
+	/** Те же углы взгляда, что у камеры (обновляются каждый кадр, а не раз в тик) — тогда рука не «плывёт» при повороте мышью. */
+	private static float[] viewAngles(Minecraft mc, float a) {
+		try {
+			if (!viewTried) {
+				viewTried = true;
+				viewYM = mc.player.getClass().getMethod("getViewYRot", float.class);
+				viewXM = mc.player.getClass().getMethod("getViewXRot", float.class);
+			}
+			if (viewYM != null && viewXM != null) {
+				return new float[] {((Number) viewYM.invoke(mc.player, a)).floatValue(), ((Number) viewXM.invoke(mc.player, a)).floatValue()};
+			}
+		} catch (Throwable ignored) {
+			viewYM = null;
+			viewXM = null;
+		}
+		return null;
 	}
 
 	private static void fireSounds(Minecraft mc, float t) {
@@ -605,8 +632,10 @@ final class Knives {
 	}
 
 	static final float BFLY_DEEP = Float.parseFloat(System.getProperty("bhd.bd", "-3.0"));
+	static final float KAR_ROLL = Float.parseFloat(System.getProperty("bhd.kroll", "110"));
+	static final float KDX = Float.parseFloat(System.getProperty("bhd.kdx", "0.9")), KDY = Float.parseFloat(System.getProperty("bhd.kdy", "0.0")), KDZ = Float.parseFloat(System.getProperty("bhd.kdz", "0.45"));
 	static final float REF_LEN = 17f;
-	static final float KNIFE_SCALE = Float.parseFloat(System.getProperty("bhd.ks", "1.3"));
+	static final float KNIFE_SCALE = Float.parseFloat(System.getProperty("bhd.ks", "1.15"));
 	static final float REF_X = -8.4f, REF_Y = -4.4f, REF_Z = 13.3f;
 
 	/** Высота центра рукояти над осью руки (в единицах модели, вдоль руки). У верхней грани кулака ARM_Y1. */
@@ -643,11 +672,19 @@ final class Knives {
 		float dsign = (det >= 0f ? 1f : -1f) * bs;
 		// цель: как в CS:GO: лезвие смотрит вперёд-влево и чуть вверх, плоская сторона обращена вверх к игроку
 		// (направления заданы в системе игрока: x влево, y вверх, z вперёд; в системе модели z наоборот)
-		float[] D = norm(new float[] {DIR_X, DIR_Y, -DIR_Z});
+		float[] D = "karambit".equals(m.id) ? norm(new float[] {KDX, KDY, -KDZ}) : norm(new float[] {DIR_X, DIR_Y, -DIR_Z});
 		float[] Nc = {0f, 1.0f, 0.3f};
 		float dn = Nc[0] * D[0] + Nc[1] * D[1] + Nc[2] * D[2];
 		float[] N = norm(new float[] {Nc[0] - D[0] * dn, Nc[1] - D[1] * dn, Nc[2] - D[2] * dn});
 		float[] W = cross(D, N);
+		if ("karambit".equals(m.id)) {
+			// карамбит повёрнут вокруг своей оси (по умолчанию на 90°)
+			double ra = Math.toRadians(KAR_ROLL);
+			float cr = (float) Math.cos(ra), sr = (float) Math.sin(ra);
+			float[] N2 = {N[0] * cr + W[0] * sr, N[1] * cr + W[1] * sr, N[2] * cr + W[2] * sr};
+			N = norm(N2);
+			W = cross(D, N);
+		}
 		float[][] R = new float[3][3];
 		for (int rr = 0; rr < 3; rr++) {
 			for (int c = 0; c < 3; c++) {
@@ -671,6 +708,65 @@ final class Knives {
 		return m.corr;
 	}
 
+	/** Насколько нож «зажат» в руке: 1 — как в покое, 0 — как в оригинальной анимации осмотра (плоскость ножа к игроку). */
+	private static float holdWeight(Anim an, float t) {
+		if (an == null || an.name == null || !an.name.startsWith("inspect")) {
+			return 1f;
+		}
+		float e = Math.min(t, an.len - t);
+		float w = 1f - e / 0.35f;
+		return w < 0f ? 0f : (w > 1f ? 1f : w);
+	}
+
+	private static final org.joml.Matrix4f BL = new org.joml.Matrix4f();
+
+	/** Плавно смешивает поправку хвата с единичной матрицей (поворот — через ось и угол). */
+	private static org.joml.Matrix4f blendCorr(org.joml.Matrix4f c, float w) {
+		if (w >= 0.999f) {
+			return c;
+		}
+		if (w <= 0.001f) {
+			return BL.identity();
+		}
+		float s = (float) Math.sqrt(c.m00() * c.m00() + c.m01() * c.m01() + c.m02() * c.m02());
+		float[][] R = {
+				{c.m00() / s, c.m10() / s, c.m20() / s},
+				{c.m01() / s, c.m11() / s, c.m21() / s},
+				{c.m02() / s, c.m12() / s, c.m22() / s}};
+		double cs = Math.max(-1.0, Math.min(1.0, (R[0][0] + R[1][1] + R[2][2] - 1.0) / 2.0));
+		double ang = Math.acos(cs), sn = Math.sin(ang);
+		double[] ax = {R[2][1] - R[1][2], R[0][2] - R[2][0], R[1][0] - R[0][1]};
+		if (sn > 1e-4) {
+			for (int i = 0; i < 3; i++) {
+				ax[i] /= 2.0 * sn;
+			}
+		} else if (ang > 1.0) {
+			for (int i = 0; i < 3; i++) {
+				ax[i] = Math.sqrt(Math.max(0.0, (R[i][i] - cs) / (1.0 - cs)));
+			}
+			ax[1] = Math.copySign(ax[1], R[0][1] + R[1][0]);
+			ax[2] = Math.copySign(ax[2], R[0][2] + R[2][0]);
+		} else {
+			ax = new double[] {1, 0, 0};
+			ang = 0;
+		}
+		double n = Math.sqrt(ax[0] * ax[0] + ax[1] * ax[1] + ax[2] * ax[2]);
+		if (n < 1e-9) {
+			ax = new double[] {1, 0, 0};
+			n = 1;
+		}
+		double x = ax[0] / n, y = ax[1] / n, z = ax[2] / n;
+		double a = ang * w, co = Math.cos(a), si = Math.sin(a), t = 1 - co;
+		float sc = 1f + (s - 1f) * w;
+		float[][] B = {
+				{(float) (t * x * x + co), (float) (t * x * y - si * z), (float) (t * x * z + si * y)},
+				{(float) (t * x * y + si * z), (float) (t * y * y + co), (float) (t * y * z - si * x)},
+				{(float) (t * x * z - si * y), (float) (t * y * z + si * x), (float) (t * z * z + co)}};
+		BL.set(new org.joml.Matrix4f(B[0][0] * sc, B[1][0] * sc, B[2][0] * sc, 0f, B[0][1] * sc, B[1][1] * sc, B[2][1] * sc, 0f,
+				B[0][2] * sc, B[1][2] * sc, B[2][2] * sc, 0f, c.m30() * w, c.m31() * w, c.m32() * w, 1f));
+		return BL;
+	}
+
 	private static void drawBone(Gfx g, Model m, int[][] cols, int bi, Anim an, float t, boolean arms) {
 		Bone b = m.bones[bi];
 		g.push();
@@ -688,7 +784,7 @@ final class Knives {
 			}
 			if (bi == m.kar && k != m.rh && ALIGN_HOLD) {
 				g.push();
-				g.m.mul(corrOf(g, m));
+				g.m.mul(blendCorr(corrOf(g, m), holdWeight(an, t)));
 				drawBone(g, m, cols, k, an, t, arms);
 				g.pop();
 			} else {
@@ -750,7 +846,7 @@ final class Knives {
 	private static org.joml.Matrix4f rootM;
 	private static final org.joml.Vector3f TV = new org.joml.Vector3f();
 
-	private static final int[] SKIN = {0xFFBE8264, 0xFFAD7455, 0xFFC99274, 0xFF9C664A};
+	private static final int[] SKIN = {0xFFC27E5C, 0xFFB06F50};
 	private static final float[] GP = new float[3];
 
 	private static void applyYaw(Gfx g) {
@@ -833,6 +929,9 @@ final class Knives {
 			yc = cy / sw;
 		}
 		m.bladeSign = zc < zmn + len * 0.5f ? 1f : -1f;
+		if ("karambit".equals(m.id) && Boolean.parseBoolean(System.getProperty("bhd.kflip", "true"))) {
+			m.bladeSign = -m.bladeSign;
+		}
 		m.knifeLen = len;
 		float[] g = new float[3];
 		// обратно из системы выравнивания в систему модели (P ортонормирована)
@@ -952,7 +1051,7 @@ final class Knives {
 					}
 					// пиксель текстуры = 1 клетка поперёк и 4 сегмента вдоль
 					float r = rnd(s / 4, sd * 4 + ci, 5);
-					int base = sleeveSeg ? 0xFF00AAAA : SKIN[r < 0.45f ? 0 : r < 0.72f ? 1 : r < 0.9f ? 2 : 3];
+					int base = sleeveSeg ? 0xFF00AAAA : SKIN[r < 0.72f ? 0 : 1];
 					float sh = sd == 0 ? 1.0f : sd == 1 ? 0.86f : sd == 2 ? 0.72f : 0.93f;
 					int col = shade(base, sh);
 					g.quad(q[0], q[1], q[2], q[3], col, col, col, col);
@@ -981,11 +1080,20 @@ final class Knives {
 	 * Рисуется в системе кости righthand_pos / lefthand_pos, поэтому следует за анимацией ножа.
 	 */
 	private static final int SKIN_PX = 8;
-	private static final float ARM_Y0 = Float.parseFloat(System.getProperty("bhd.y0", "6"));
+	private static final float ARM_Y0 = Float.parseFloat(System.getProperty("bhd.y0", "2.5"));
 	private static final float ARM_Y1 = Float.parseFloat(System.getProperty("bhd.y1", "18"));
 	private static final boolean ARM_FLIP = Boolean.getBoolean("bhd.flip");
 
+	static final float ARM_THICK = Float.parseFloat(System.getProperty("bhd.at", "1.3"));
+
 	private static void arm(Gfx g, int side) {
+		g.push();
+		g.scale(ARM_THICK, 1f, ARM_THICK);
+		armRaw(g, side);
+		g.pop();
+	}
+
+	private static void armRaw(Gfx g, int side) {
 		int n = Math.round((ARM_Y1 - ARM_Y0) * 4f);
 		float cell = 0.25f;
 		float[][] c = new float[4][3];
@@ -1013,7 +1121,7 @@ final class Knives {
 						c[k][2] = pz;
 					}
 					float rr = rnd(s / 4, sd * 4 + ci, 7 + side);
-					int base = sleeve ? 0xFF00AAAA : SKIN[rr < 0.45f ? 0 : rr < 0.72f ? 1 : rr < 0.9f ? 2 : 3];
+					int base = sleeve ? 0xFF00AAAA : SKIN[rr < 0.72f ? 0 : 1];
 					float sh = sd == 0 ? 1.0f : sd == 1 ? 0.86f : sd == 2 ? 0.72f : 0.93f;
 					int col = shade(base, sh);
 					g.quad(c[0], c[1], c[2], c[3], col, col, col, col);
@@ -1160,6 +1268,11 @@ final class Knives {
 		g.push();
 		if (first) {
 			float yaw = lerpAngle(p.pyaw, p.cyaw, a), pitch = p.ppitch + (p.cpitch - p.ppitch) * a;
+			float[] va = viewAngles(mc, a);
+			if (va != null) {
+				yaw = va[0];
+				pitch = va[1];
+			}
 			g.world(cam.x, cam.y, cam.z);
 			g.rotY(-(float) Math.toRadians(yaw));
 			g.rotX((float) Math.toRadians(pitch));
