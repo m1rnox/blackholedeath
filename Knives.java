@@ -682,7 +682,8 @@ final class Knives {
 				0f, 0f, 0f, 1f);
 	}
 
-	static final float PALM_BACK = Float.parseFloat(System.getProperty("bhd.pb", "5.2")), PALM_UP = Float.parseFloat(System.getProperty("bhd.pu", "1.1"));
+	static final float PALM_BACK = Float.parseFloat(System.getProperty("bhd.pb", "3")), PALM_UP = Float.parseFloat(System.getProperty("bhd.pu", "3.8"));
+	static final float LD_X = Float.parseFloat(System.getProperty("bhd.ldx", "0.8")), LD_Y = Float.parseFloat(System.getProperty("bhd.ldy", "0.5")), LD_Z = Float.parseFloat(System.getProperty("bhd.ldz", "-0.2"));
 	static final float IFLIP = Float.parseFloat(System.getProperty("bhd.iflip", "0"));
 
 	private static org.joml.Matrix4f inspectKnife(Gfx g, Model m, Anim an, float t, float w, boolean full) {
@@ -699,13 +700,14 @@ final class Knives {
 		mgRaw.transformPosition(TV);
 		float gx = TV.x, gy = TV.y, gz = TV.z;
 		float px = m.cpT[0] + fsh[0], py = m.cpT[1] + fsh[1], pz = m.cpT[2] + fsh[2];
+		float[] cv = {0f, 0f, 1f};
 		if (an.name != null && an.name.startsWith("inspect")) {
 			// осмотр: нож лежит на ладони — на стороне руки, обращённой к игроку, рядом с кулаком
 			org.joml.Matrix4f mnRaw = chainMatrixRaw(g, m, m.rhp, an, t);
 			float[] ax = dir(mnRaw, new float[] {0f, 1f, 0f});
 			float[] tc = norm(new float[] {9.8f, 4.4f, 13.3f});
 			float d = tc[0] * ax[0] + tc[1] * ax[1] + tc[2] * ax[2];
-			float[] cv = norm(new float[] {tc[0] - ax[0] * d, tc[1] - ax[1] * d, tc[2] - ax[2] * d});
+			cv = norm(new float[] {tc[0] - ax[0] * d, tc[1] - ax[1] * d, tc[2] - ax[2] * d});
 			TV.set(0f, ARM_Y1 - PALM_BACK, 0f);
 			mnRaw.transformPosition(TV);
 			px = TV.x + cv[0] * PALM_UP;
@@ -722,25 +724,32 @@ final class Knives {
 		org.joml.Matrix4f rb = new org.joml.Matrix4f(blendCorr(m.rotM, w));
 		org.joml.Matrix4f f = new org.joml.Matrix4f().translate(px, py, pz).mul(rb)
 				.scale(m.cpSc, m.cpSc, m.cpSc).translate(-gx, -gy, -gz).mul(mkRaw);
-		if (full) {
-			// осмотр: плоская сторона ножа поворачивается лицом к игроку (кручение вокруг длинной оси ножа)
-			float[] p = m.align;
-			float[] l = dir(f, new float[] {p[6], p[7], p[8]});
-			float[] n = dir(f, new float[] {p[0], p[1], p[2]});
-			float lz = l[2];
-			// «к игроку» в системе модели — это +z
-			float[] tp = {-l[0] * lz, -l[1] * lz, 1f - l[2] * lz};
-			float tl = (float) Math.sqrt(tp[0] * tp[0] + tp[1] * tp[1] + tp[2] * tp[2]);
-			if (tl > 0.2f) {
-				tp[0] /= tl;
-				tp[1] /= tl;
-				tp[2] /= tl;
-				float[] c = cross(n, tp);
-				float sn = c[0] * l[0] + c[1] * l[1] + c[2] * l[2];
-				float cs = n[0] * tp[0] + n[1] * tp[1] + n[2] * tp[2];
-				float phi = (float) Math.atan2(sn, cs) + (float) Math.toRadians(IFLIP);
-				float wt = (1f - Math.abs(lz)) * (1f - w);
-				org.joml.Matrix4f rr = new org.joml.Matrix4f().translate(px, py, pz).mul(axisRot(phi * wt, l)).translate(-px, -py, -pz);
+		if (full && Boolean.getBoolean("bhd.display") && an.name != null && an.name.startsWith("inspect")) {
+			// осмотр: нож лежит на ладони плоской стороной к игроку, лезвие вверх-влево; рукоять привязана к кисти
+			float wd = 1f - w;
+			if (wd > 0.001f) {
+				float[] pp = m.align;
+				float bs = m.bladeSign;
+				float[] l0 = dir(f, new float[] {pp[6] * bs, pp[7] * bs, pp[8] * bs});
+				float[] n0 = dir(f, new float[] {pp[0], pp[1], pp[2]});
+				float[] ld = norm(new float[] {LD_X, LD_Y, LD_Z});
+				float dv = cv[0] * ld[0] + cv[1] * ld[1] + cv[2] * ld[2];
+				float[] nt = norm(new float[] {cv[0] - ld[0] * dv, cv[1] - ld[1] * dv, cv[2] - ld[2] * dv});
+				float[] w0 = cross(l0, n0), wt = cross(ld, nt);
+				float[][] B0 = {n0, w0, l0}, Bt = {nt, wt, ld};
+				// R = Bt * B0^T (столбцы — векторы осей)
+				float[] r = new float[9];
+				for (int a = 0; a < 3; a++) {
+					for (int b = 0; b < 3; b++) {
+						float v = 0f;
+						for (int k = 0; k < 3; k++) {
+							v += Bt[k][a] * B0[k][b];
+						}
+						r[a * 3 + b] = v;
+					}
+				}
+				org.joml.Matrix4f rm = new org.joml.Matrix4f(r[0], r[3], r[6], 0f, r[1], r[4], r[7], 0f, r[2], r[5], r[8], 0f, 0f, 0f, 0f, 1f);
+				org.joml.Matrix4f rr = new org.joml.Matrix4f().translate(px, py, pz).mul(new org.joml.Matrix4f(blendCorr(rm, wd))).translate(-px, -py, -pz);
 				f = new org.joml.Matrix4f(rr).mul(f);
 			}
 		}
