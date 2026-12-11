@@ -27,7 +27,7 @@ public class SettingsScreen extends Screen {
 		final Supplier<Integer> swatch;
 		final Runnable action;
 		int x, y, w, h;
-		Supplier<int[]> iconFn;
+		String iconId;
 		Supplier<Boolean> selFn;
 
 		Item(String label, Supplier<String> value, Supplier<Boolean> toggle, Supplier<Integer> swatch, Runnable action) {
@@ -225,7 +225,7 @@ public class SettingsScreen extends Screen {
 						Settings.knifeMap[Settings.knifeSel] = e.id;
 						Settings.knifeOn = true;
 					});
-					it.iconFn = e::icon;
+					it.iconId = e.id;
 					it.selFn = () -> Settings.knifeMap[Settings.knifeSel].equals(e.id);
 					l.add(it);
 				}
@@ -413,9 +413,9 @@ public class SettingsScreen extends Screen {
 						mix(Neon.mulA(Neon.ROW, 1f), mix(Neon.mulA(Neon.ROW_HOVER, 1f), Neon.withAlpha(accent, 90), pulse), hv));
 				int labelX = ix + 12 + Math.round(hv * 2f);
 				boolean sel = it.selFn != null && it.selFn.get();
-				if (it.iconFn != null) {
-					int isz = it.h - 6;
-					drawIcon(g, it.iconFn.get(), ix + 6, iy + 3, isz, 20);
+				if (it.iconId != null) {
+					int isz = it.h - 4;
+					Knives.icon(g, it.iconId, ix + 6, iy + 2, isz);
 					labelX += isz + 2;
 				}
 				if (sel) {
@@ -460,7 +460,7 @@ public class SettingsScreen extends Screen {
 					int bx = cx0 + cw - 104, by0 = cy0 + oy;
 					Neon.rrect(g, bx, by0, 104, 128, 5, Neon.withAlpha(accent, 150));
 					Neon.rrect(g, bx + 1, by0 + 1, 102, 126, 4, Neon.mulA(Neon.ROW, 1f));
-					drawIcon(g, se.icon(), bx + 4, by0 + 4, 96, 32);
+					Knives.icon(g, se.id, bx + 4, by0 + 2, 96);
 					String nm = se.name;
 					int bar = nm.indexOf('|');
 					String l1 = bar < 0 ? nm : nm.substring(0, bar).trim(), l2 = bar < 0 ? "" : nm.substring(bar + 1).trim();
@@ -488,21 +488,6 @@ public class SettingsScreen extends Screen {
 			txt(g, done, doneRect[0] + (doneRect[2] - this.font.width(done)) / 2, doneRect[1] + 9 + oy, 0xFFFFFFFF, true);
 		} finally {
 			Neon.fade = 1f;
-		}
-	}
-
-	/** Рисует иконку 32x32 квадратиками n x n (без текстур, чтобы не зависеть от версии рендера). */
-	private void drawIcon(GuiGraphicsExtractor g, int[] icon, int x, int y, int size, int n) {
-		for (int j = 0; j < n; j++) {
-			int y0 = y + Math.round(j * size / (float) n), y1 = y + Math.round((j + 1) * size / (float) n);
-			for (int i = 0; i < n; i++) {
-				int c = icon[(j * 32 / n) * 32 + (i * 32 / n)];
-				if ((c >>> 24) < 40) {
-					continue;
-				}
-				int x0 = x + Math.round(i * size / (float) n), x1 = x + Math.round((i + 1) * size / (float) n);
-				g.fill(x0, y0, x1, y1, Neon.mulA(c | 0xFF000000, 1f));
-			}
 		}
 	}
 

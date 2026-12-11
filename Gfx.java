@@ -231,19 +231,75 @@ final class Gfx {
 		vc.addVertex(base, t.x, t.y, t.z).setColor(c);
 	}
 
-	/** Готовая сетка из треугольников (позиции, цвета вершин, индексы), обе стороны. */
-	void meshTris(float[] pos, int[] col, short[] idx, int tris) {
+	private float[] mp = new float[0];
+	private int[] mcol = new int[0];
+	private boolean[] mfront = new boolean[0];
+	private static final float KLX = -0.35f, KLY = 0.8f, KLZ = 0.5f;
+
+	/**
+	 * Сетка из треугольников с освещением по нормалям вершин (нормали поворачиваются вместе с костями).
+	 * Обращённые от камеры грани не рисуются.
+	 */
+	void meshShaded(float[] pos, float[] nor, int[] col, short[] idx, int tris, float amb, float dif) {
+		int nv = pos.length / 3;
+		if (mp.length < nv * 3) {
+			mp = new float[nv * 3];
+			mcol = new int[nv];
+			mfront = new boolean[nv];
+		}
+		float m00 = m.m00(), m01 = m.m01(), m02 = m.m02(), m10 = m.m10(), m11 = m.m11(), m12 = m.m12();
+		float m20 = m.m20(), m21 = m.m21(), m22 = m.m22(), m30 = m.m30(), m31 = m.m31(), m32 = m.m32();
+		float ll = (float) Math.sqrt(KLX * KLX + KLY * KLY + KLZ * KLZ);
+		float lx = KLX / ll, ly = KLY / ll, lz = KLZ / ll;
+		for (int v = 0; v < nv; v++) {
+			float x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
+			float px = m00 * x + m10 * y + m20 * z + m30;
+			float py = m01 * x + m11 * y + m21 * z + m31;
+			float pz = m02 * x + m12 * y + m22 * z + m32;
+			mp[v * 3] = px;
+			mp[v * 3 + 1] = py;
+			mp[v * 3 + 2] = pz;
+			float ox = nor[v * 3], oy = nor[v * 3 + 1], oz = nor[v * 3 + 2];
+			float nx = m00 * ox + m10 * oy + m20 * oz;
+			float ny = m01 * ox + m11 * oy + m21 * oz;
+			float nz = m02 * ox + m12 * oy + m22 * oz;
+			float nl = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+			float d = 0f;
+			if (nl > 1e-6f) {
+				d = Math.max(0f, (nx * lx + ny * ly + nz * lz) / nl);
+				float pl = (float) Math.sqrt(px * px + py * py + pz * pz);
+				mfront[v] = (nx * px + ny * py + nz * pz) / nl < 0.35f * pl;
+			} else {
+				mfront[v] = true;
+			}
+			float sh = amb + dif * d;
+			int c = col[v];
+			int r = Math.min(255, (int) (((c >> 16) & 255) * sh));
+			int gr = Math.min(255, (int) (((c >> 8) & 255) * sh));
+			int b = Math.min(255, (int) ((c & 255) * sh));
+			mcol[v] = (c & 0xFF000000) | (r << 16) | (gr << 8) | b;
+		}
 		for (int t = 0; t < tris; t++) {
 			int a = idx[t * 3] & 0xFFFF, b = idx[t * 3 + 1] & 0xFFFF, c = idx[t * 3 + 2] & 0xFFFF;
-			vx(pos[a * 3], pos[a * 3 + 1], pos[a * 3 + 2], col[a]);
-			vx(pos[b * 3], pos[b * 3 + 1], pos[b * 3 + 2], col[b]);
-			vx(pos[c * 3], pos[c * 3 + 1], pos[c * 3 + 2], col[c]);
-			vx(pos[c * 3], pos[c * 3 + 1], pos[c * 3 + 2], col[c]);
-			vx(pos[c * 3], pos[c * 3 + 1], pos[c * 3 + 2], col[c]);
-			vx(pos[b * 3], pos[b * 3 + 1], pos[b * 3 + 2], col[b]);
-			vx(pos[a * 3], pos[a * 3 + 1], pos[a * 3 + 2], col[a]);
-			vx(pos[a * 3], pos[a * 3 + 1], pos[a * 3 + 2], col[a]);
+			if (!(mfront[a] || mfront[b] || mfront[c])) {
+				continue;
+			}
+			raw(a, b, c);
+			raw(c, b, a);
 		}
+	}
+
+	private void raw(int a, int b, int c) {
+		vc.addVertex(base, mp[a * 3], mp[a * 3 + 1], mp[a * 3 + 2]).setColor(mcol[a]);
+		vc.addVertex(base, mp[b * 3], mp[b * 3 + 1], mp[b * 3 + 2]).setColor(mcol[b]);
+		vc.addVertex(base, mp[c * 3], mp[c * 3 + 1], mp[c * 3 + 2]).setColor(mcol[c]);
+		vc.addVertex(base, mp[c * 3], mp[c * 3 + 1], mp[c * 3 + 2]).setColor(mcol[c]);
+	}
+
+	/** Умножает текущую матрицу на: v' = P*v - cen (P — 3x3 по строкам). */
+	void mulAlign(float[] p, float[] cen) {
+		Matrix4f a = new Matrix4f(p[0], p[3], p[6], 0f, p[1], p[4], p[7], 0f, p[2], p[5], p[8], 0f, -cen[0], -cen[1], -cen[2], 1f);
+		m.mul(a);
 	}
 
 	/** Четырехугольник с обеих сторон. */
@@ -608,11 +664,11 @@ final class Gfx {
 	/** Направление света в текущих локальных координатах (для моделей с готовыми нормалями). */
 	float[] lightLocal() {
 		Matrix4f inv = new Matrix4f(m).invert();
-		Vector3f v = new Vector3f(LX, LY, LZ);
+		Vector3f v = new Vector3f(KLX, KLY, KLZ);
 		inv.transformDirection(v);
 		float l = v.length();
 		if (l < 1.0e-6f) {
-			return new float[] {LX, LY, LZ};
+			return new float[] {KLX, KLY, KLZ};
 		}
 		return new float[] {v.x / l, v.y / l, v.z / l};
 	}

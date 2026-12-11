@@ -33,25 +33,35 @@ public class BlackHoleDeathClient implements ClientModInitializer {
 		KeyMapping emoteKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.blackholedeath.emote", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_B, category));
 
-		// скрытая клавиша: мод сам "нажимает" её, когда включён прозрачный меч (читает модель предмета)
+		// служебные клавиши (мод сам «нажимает» их, читает модель предмета); лежат в отдельной группе, их не назначать
+		KeyMapping.Category hidden = KeyMapping.Category.register(Identifier.fromNamespaceAndPath(MOD_ID, "hidden"));
 		KeyMapping glassKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-				"key.blackholedeath.glass", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, category));
+				"key.blackholedeath.glass", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, hidden));
 
-		// вторая скрытая клавиша: прячет обычный меч в руке, пока вместо него рисуется нож из CS2
-		// по одной скрытой клавише на каждый вид меча: прячет обычный меч, только если на нём стоит нож
-		KeyMapping[] knifeKeys = new KeyMapping[Settings.SWORD_IDS.length];
-		for (int i = 0; i < knifeKeys.length; i++) {
+		// по клавише на каждый вид меча: прячет обычный меч, если на нём стоит нож; плюс 6 «битов» с номером ножа (для картинки в инвентаре)
+		int sw = Settings.SWORD_IDS.length;
+		KeyMapping[] knifeKeys = new KeyMapping[sw];
+		KeyMapping[][] bitKeys = new KeyMapping[sw][6];
+		for (int i = 0; i < sw; i++) {
 			knifeKeys[i] = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-					"key.blackholedeath.knife_" + Settings.SWORD_IDS[i], InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, category));
+					"key.blackholedeath.knife_" + Settings.SWORD_IDS[i], InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, hidden));
+			for (int k = 0; k < 6; k++) {
+				bitKeys[i][k] = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+						"key.blackholedeath.kb_" + Settings.SWORD_IDS[i] + "_" + k, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, hidden));
+			}
 		}
-		// настоящая клавиша: показать нож (анимация осмотра), по умолчанию Z
+		// настоящая клавиша: осмотр ножа (анимация), по умолчанию Z
 		KeyMapping inspectKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.blackholedeath.inspect", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Z, category));
 
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			glassKey.setDown(Settings.glassSword);
 			for (int i = 0; i < knifeKeys.length; i++) {
-				knifeKeys[i].setDown(Settings.knifeOn && !Settings.knifeMap[i].isEmpty());
+				int code = Settings.knifeOn ? Knives.code(Settings.knifeMap[i]) : 0;
+				knifeKeys[i].setDown(code != 0);
+				for (int k = 0; k < 6; k++) {
+					bitKeys[i][k].setDown(((code >> k) & 1) != 0);
+				}
 			}
 			while (inspectKey.consumeClick()) {
 				if (mc.screen == null) {
