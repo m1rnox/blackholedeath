@@ -113,5 +113,500 @@
   "sounds": [
    "blackholedeath:meteor"
   ]
+ },
+ "knife_bq_bfly_bknife_look01_a": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look01_a"
+  ]
+ },
+ "knife_bq_bfly_bknife_look01_ab__c0": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look01_ab__c0"
+  ]
+ },
+ "knife_bq_bfly_bknife_look01_ab__c1": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look01_ab__c1"
+  ]
+ },
+ "knife_bq_bfly_bknife_look01_b__c0": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look01_b__c0"
+  ]
+ },
+ "knife_bq_bfly_bknife_look01_b__c1": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look01_b__c1"
+  ]
+ },
+ "knife_bq_bfly_bknife_look01_b__c2": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look01_b__c2"
+  ]
+ },
+ "knife_bq_bfly_bknife_look02_a": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look02_a"
+  ]
+ },
+ "knife_bq_bfly_bknife_look02_ab__c0": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look02_ab__c0"
+  ]
+ },
+ "knife_bq_bfly_bknife_look02_ab__c1": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look02_ab__c1"
+  ]
+ },
+ "knife_bq_bfly_bknife_look02_ab__c2": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look02_ab__c2"
+  ]
+ },
+ "knife_bq_bfly_bknife_look02_ab__c3": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look02_ab__c3"
+  ]
+ },
+ "knife_bq_bfly_bknife_look02_b__c0": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look02_b__c0"
+  ]
+ },
+ "knife_bq_bfly_bknife_look02_b__c1": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look02_b__c1"
+  ]
+ },
+ "knife_bq_bfly_bknife_look02_b__c2": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look02_b__c2"
+  ]
+ },
+ "knife_bq_bfly_bknife_look03_ab__c0": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look03_ab__c0"
+  ]
+ },
+ "knife_bq_bfly_bknife_look03_ab__c1": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look03_ab__c1"
+  ]
+ },
+ "knife_bq_bfly_bknife_look03_ab__c2": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look03_ab__c2"
+  ]
+ },
+ "knife_bq_bfly_bknife_look03_ab__c3": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look03_ab__c3"
+  ]
+ },
+ "knife_bq_bfly_bknife_look03_ab__c4": {
+  "sounds": [
+   "blackholedeath:knife/bq_bfly_bknife_look03_ab__c4"
+  ]
+ },
+ "knife_bq_knife_deploy1_q__c0": {
+  "sounds": [
+   "blackholedeath:knife/bq_knife_deploy1_q__c0"
+  ]
+ },
+ "knife_bq_knife_deploy1_q__c1": {
+  "sounds": [
+   "blackholedeath:knife/bq_knife_deploy1_q__c1"
+  ]
+ },
+ "knife_bq_knife_deploy1_q__c2": {
+  "sounds": [
+   "blackholedeath:knife/bq_knife_deploy1_q__c2"
+  ]
+ },
+ "knife_bq_knife_slash1": {
+  "sounds": [
+   "blackholedeath:knife/bq_knife_slash1"
+  ]
+ },
+ "knife_bq_knife_slash2": {
+  "sounds": [
+   "blackholedeath:knife/bq_knife_slash2"
+  ]
+ },
+ "knife_knife_bowie_draw": {
+  "sounds": [
+   "blackholedeath:knife/knife_bowie_draw"
+  ]
+ },
+ "knife_knife_bowie_inspect_end__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_bowie_inspect_end__c0"
+  ]
+ },
+ "knife_knife_bowie_inspect_end__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_bowie_inspect_end__c1"
+  ]
+ },
+ "knife_knife_bowie_inspect_end__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_bowie_inspect_end__c2"
+  ]
+ },
+ "knife_knife_bowie_inspect_end__c3": {
+  "sounds": [
+   "blackholedeath:knife/knife_bowie_inspect_end__c3"
+  ]
+ },
+ "knife_knife_bowie_inspect_end__c4": {
+  "sounds": [
+   "blackholedeath:knife/knife_bowie_inspect_end__c4"
+  ]
+ },
+ "knife_knife_bowie_inspect_start__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_bowie_inspect_start__c0"
+  ]
+ },
+ "knife_knife_bowie_inspect_start__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_bowie_inspect_start__c1"
+  ]
+ },
+ "knife_knife_bowie_inspect_start__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_bowie_inspect_start__c2"
+  ]
+ },
+ "knife_knife_bowie_inspect_start__c3": {
+  "sounds": [
+   "blackholedeath:knife/knife_bowie_inspect_start__c3"
+  ]
+ },
+ "knife_knife_deploy1_q__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_deploy1_q__c0"
+  ]
+ },
+ "knife_knife_deploy1_q__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_deploy1_q__c1"
+  ]
+ },
+ "knife_knife_deploy1_q__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_deploy1_q__c2"
+  ]
+ },
+ "knife_knife_flick_draw_01": {
+  "sounds": [
+   "blackholedeath:knife/knife_flick_draw_01"
+  ]
+ },
+ "knife_knife_flick_open_01": {
+  "sounds": [
+   "blackholedeath:knife/knife_flick_open_01"
+  ]
+ },
+ "knife_knife_flick_open_end_05": {
+  "sounds": [
+   "blackholedeath:knife/knife_flick_open_end_05"
+  ]
+ },
+ "knife_knife_navaja_draw": {
+  "sounds": [
+   "blackholedeath:knife/knife_navaja_draw"
+  ]
+ },
+ "knife_knife_navaja_draw_end": {
+  "sounds": [
+   "blackholedeath:knife/knife_navaja_draw_end"
+  ]
+ },
+ "knife_knife_navaja_flip_1__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_navaja_flip_1__c0"
+  ]
+ },
+ "knife_knife_navaja_flip_1__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_navaja_flip_1__c1"
+  ]
+ },
+ "knife_knife_navaja_flip_1__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_navaja_flip_1__c2"
+  ]
+ },
+ "knife_knife_navaja_flip_3": {
+  "sounds": [
+   "blackholedeath:knife/knife_navaja_flip_3"
+  ]
+ },
+ "knife_knife_navaja_handling__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_navaja_handling__c0"
+  ]
+ },
+ "knife_knife_navaja_handling__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_navaja_handling__c1"
+  ]
+ },
+ "knife_knife_push_attack1_heavy_01__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_attack1_heavy_01__c0"
+  ]
+ },
+ "knife_knife_push_attack1_heavy_01__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_attack1_heavy_01__c1"
+  ]
+ },
+ "knife_knife_push_attack1_heavy_01__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_attack1_heavy_01__c2"
+  ]
+ },
+ "knife_knife_push_draw__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_draw__c0"
+  ]
+ },
+ "knife_knife_push_draw__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_draw__c1"
+  ]
+ },
+ "knife_knife_push_draw__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_draw__c2"
+  ]
+ },
+ "knife_knife_push_draw__c3": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_draw__c3"
+  ]
+ },
+ "knife_knife_push_lookat_end__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_lookat_end__c0"
+  ]
+ },
+ "knife_knife_push_lookat_end__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_lookat_end__c1"
+  ]
+ },
+ "knife_knife_push_lookat_end__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_lookat_end__c2"
+  ]
+ },
+ "knife_knife_push_lookat_end__c3": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_lookat_end__c3"
+  ]
+ },
+ "knife_knife_push_lookat_start__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_lookat_start__c0"
+  ]
+ },
+ "knife_knife_push_lookat_start__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_lookat_start__c1"
+  ]
+ },
+ "knife_knife_push_lookat_start__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_push_lookat_start__c2"
+  ]
+ },
+ "knife_knife_slash1": {
+  "sounds": [
+   "blackholedeath:knife/knife_slash1"
+  ]
+ },
+ "knife_knife_slash2": {
+  "sounds": [
+   "blackholedeath:knife/knife_slash2"
+  ]
+ },
+ "knife_knife_stiletto_draw": {
+  "sounds": [
+   "blackholedeath:knife/knife_stiletto_draw"
+  ]
+ },
+ "knife_knife_stiletto_draw_end": {
+  "sounds": [
+   "blackholedeath:knife/knife_stiletto_draw_end"
+  ]
+ },
+ "knife_knife_stiletto_handling_01": {
+  "sounds": [
+   "blackholedeath:knife/knife_stiletto_handling_01"
+  ]
+ },
+ "knife_knife_stiletto_handling_02": {
+  "sounds": [
+   "blackholedeath:knife/knife_stiletto_handling_02"
+  ]
+ },
+ "knife_knife_stiletto_handling_03": {
+  "sounds": [
+   "blackholedeath:knife/knife_stiletto_handling_03"
+  ]
+ },
+ "knife_knife_stiletto_handling_04": {
+  "sounds": [
+   "blackholedeath:knife/knife_stiletto_handling_04"
+  ]
+ },
+ "knife_knife_stiletto_handling_05": {
+  "sounds": [
+   "blackholedeath:knife/knife_stiletto_handling_05"
+  ]
+ },
+ "knife_knife_ursus_flip_1__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_1__c0"
+  ]
+ },
+ "knife_knife_ursus_flip_1__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_1__c1"
+  ]
+ },
+ "knife_knife_ursus_flip_1__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_1__c2"
+  ]
+ },
+ "knife_knife_ursus_flip_1__c3": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_1__c3"
+  ]
+ },
+ "knife_knife_ursus_flip_2__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_2__c0"
+  ]
+ },
+ "knife_knife_ursus_flip_2__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_2__c1"
+  ]
+ },
+ "knife_knife_ursus_flip_3__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_3__c0"
+  ]
+ },
+ "knife_knife_ursus_flip_3__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_3__c1"
+  ]
+ },
+ "knife_knife_ursus_flip_4__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_4__c0"
+  ]
+ },
+ "knife_knife_ursus_flip_4__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_4__c1"
+  ]
+ },
+ "knife_knife_ursus_flip_4__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_4__c2"
+  ]
+ },
+ "knife_knife_ursus_flip_5__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_5__c0"
+  ]
+ },
+ "knife_knife_ursus_flip_5__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_5__c1"
+  ]
+ },
+ "knife_knife_ursus_flip_5__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_ursus_flip_5__c2"
+  ]
+ },
+ "knife_knife_widow_deploy_01__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_deploy_01__c0"
+  ]
+ },
+ "knife_knife_widow_deploy_01__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_deploy_01__c1"
+  ]
+ },
+ "knife_knife_widow_deploy_01__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_deploy_01__c2"
+  ]
+ },
+ "knife_knife_widow_deploy_01__c3": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_deploy_01__c3"
+  ]
+ },
+ "knife_knife_widow_lookat2_end__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_lookat2_end__c0"
+  ]
+ },
+ "knife_knife_widow_lookat2_end__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_lookat2_end__c1"
+  ]
+ },
+ "knife_knife_widow_lookat2_end__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_lookat2_end__c2"
+  ]
+ },
+ "knife_knife_widow_lookat2_loop_02__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_lookat2_loop_02__c0"
+  ]
+ },
+ "knife_knife_widow_lookat2_loop_02__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_lookat2_loop_02__c1"
+  ]
+ },
+ "knife_knife_widow_lookat2_loop_02__c2": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_lookat2_loop_02__c2"
+  ]
+ },
+ "knife_knife_widow_lookat2_loop_02__c3": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_lookat2_loop_02__c3"
+  ]
+ },
+ "knife_knife_widow_lookat2_loop_02__c4": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_lookat2_loop_02__c4"
+  ]
+ },
+ "knife_knife_widow_lookat2_start__c0": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_lookat2_start__c0"
+  ]
+ },
+ "knife_knife_widow_lookat2_start__c1": {
+  "sounds": [
+   "blackholedeath:knife/knife_widow_lookat2_start__c1"
+  ]
  }
 }

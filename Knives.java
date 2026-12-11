@@ -60,7 +60,7 @@ final class Knives {
 		Anim[] anims;
 		float[] align = new float[9], cen = new float[3], delta = new float[3];
 		int root = -1, camera = -1, rh = -1, rhp = -1, lh = -1, lhp = -1, kar = -1, gripBone = -2;
-		float[] grip;
+		float[] grip, idleGrip, handLocal;
 		int[] roots = new int[0];
 	}
 
@@ -352,6 +352,51 @@ final class Knives {
 		}
 		curAnim = name;
 		animStart = now;
+		sndList = sounds().get(m.id + " " + name);
+		sndIdx = 0;
+	}
+
+	// ------------------------------------------------------------------ звуки
+
+	private static Map<String, List<Object[]>> sndMap;
+	private static List<Object[]> sndList;
+	private static int sndIdx;
+	private static final Map<String, net.minecraft.sounds.SoundEvent> SND_EV = new HashMap<>();
+
+	/** Звуки по анимациям: строки «модель анимация время имя» из knife_sounds.txt. */
+	private static Map<String, List<Object[]>> sounds() {
+		if (sndMap != null) {
+			return sndMap;
+		}
+		sndMap = new HashMap<>();
+		try (InputStream in = Knives.class.getResourceAsStream("/assets/blackholedeath/knives/knife_sounds.txt")) {
+			if (in != null) {
+				for (String line : new String(in.readAllBytes(), StandardCharsets.UTF_8).split("\\r?\\n")) {
+					String[] p = line.trim().split(" ");
+					if (p.length == 4) {
+						sndMap.computeIfAbsent(p[0] + " " + p[1], k -> new ArrayList<>()).add(new Object[] {Float.parseFloat(p[2]), p[3]});
+					}
+				}
+			}
+		} catch (Exception ignored) {
+			// без звуков нож всё равно работает
+		}
+		return sndMap;
+	}
+
+	private static void fireSounds(Minecraft mc, float t) {
+		List<Object[]> l = sndList;
+		if (l == null) {
+			return;
+		}
+		while (sndIdx < l.size() && (Float) l.get(sndIdx)[0] <= t) {
+			String name = (String) l.get(sndIdx++)[1];
+			if (mc.level != null && mc.player != null) {
+				net.minecraft.sounds.SoundEvent ev = SND_EV.computeIfAbsent(name, n -> net.minecraft.sounds.SoundEvent
+						.createVariableRangeEvent(Identifier.fromNamespaceAndPath(BlackHoleDeathClient.MOD_ID, "knife_" + n)));
+				Sounds.play(mc.level, ev, mc.player.getX(), mc.player.getEyeY(), mc.player.getZ(), 0.9f, 1.0f, false);
+			}
+		}
 	}
 
 	private static void sample(float[] arr, int nf, boolean loop, float t, float len, float[] out) {
@@ -370,9 +415,8 @@ final class Knives {
 
 	private static final float[] TR = new float[3], TP = new float[3], TS = new float[3];
 
-	private static void drawBone(Gfx g, Model m, int[][] cols, int bi, Anim an, float t, boolean arms) {
-		Bone b = m.bones[bi];
-		g.push();
+	/** Применяет к g преобразование кости bi (позиция, поворот, масштаб) в момент t анимации an. */
+	private static void boneTransform(Gfx g, Bone b, int bi, Anim an, float t) {
 		float rx = b.rx, ry = b.ry, rz = b.rz, ax = 0f, ay = 0f, az = 0f, sx = 1f, sy = 1f, sz = 1f;
 		if (an != null && an.tracks[bi] != null) {
 			Track tr = an.tracks[bi];
@@ -404,13 +448,103 @@ final class Knives {
 			g.scale(sx, sy, sz);
 		}
 		g.translate(-b.px, -b.py, -b.pz);
+	}
+
+	/**
+	 * Где точка хвата в спокойном положении (static_idle, t=0) в системе модели: нож крепится так, чтобы
+	 * эта точка всегда лежала в кулаке, а рука стояла на месте.
+	 */
+	private static float[] idleGrip(Gfx g, Model m) {
+		if (m.idleGrip != null) {
+			return m.idleGrip;
+		}
+		int gb = gripBoneOf(m);
+		float[] gp = new float[3];
+		gripPoint(m, gp);
+		java.util.ArrayDeque<Integer> chain = new java.util.ArrayDeque<>();
+		for (int i = gb; i >= 0; i = m.bones[i].parent) {
+			chain.addFirst(i);
+			if (chain.size() > 64) {
+				break;
+			}
+		}
+		Anim idle = anim(m, "static_idle");
+		g.push();
+		g.m.identity();
+		for (int bi : chain) {
+			boneTransform(g, m.bones[bi], bi, idle, 0f);
+		}
+		TV.set(gp[0], gp[1], gp[2]);
+		g.m.transformPosition(TV);
+		g.pop();
+		m.idleGrip = new float[] {TV.x, TV.y, TV.z};
+		return m.idleGrip;
+	}
+
+	private static final float[] HW = new float[3];
+
+	/** Цепочка костей от корня до кости bi. */
+	private static java.util.ArrayDeque<Integer> chainTo(Model m, int bi) {
+		java.util.ArrayDeque<Integer> chain = new java.util.ArrayDeque<>();
+		for (int i = bi; i >= 0; i = m.bones[i].parent) {
+			chain.addFirst(i);
+			if (chain.size() > 64) {
+				break;
+			}
+		}
+		return chain;
+	}
+
+	/**
+	 * Мировая точка кулака. Кулак прикреплён к кости, которая несёт и руку, и нож (knife_and_right):
+	 * он едет вместе с ней при «достать» и ударе, но не повторяет вращения самого ножа (осмотр).
+	 */
+	private static float[] handWorld(Gfx g, Model m, Anim an, float t) {
+		int kb = m.kar >= 0 ? m.kar : gripBoneOf(m);
+		if (m.handLocal == null) {
+			float[] ig = idleGrip(g, m);
+			Anim idle = anim(m, "static_idle");
+			g.push();
+			g.m.identity();
+			for (int bi : chainTo(m, kb)) {
+				boneTransform(g, m.bones[bi], bi, idle, 0f);
+			}
+			org.joml.Matrix4f inv = new org.joml.Matrix4f(g.m).invert();
+			g.pop();
+			TV.set(ig[0], ig[1], ig[2]);
+			inv.transformPosition(TV);
+			m.handLocal = new float[] {TV.x, TV.y, TV.z};
+		}
+		boolean still = an != null && an.name.startsWith("inspect");
+		g.push();
+		for (int bi : chainTo(m, kb)) {
+			if (still) {
+				boneTransform(g, m.bones[bi], bi, anim(m, "static_idle"), 0f);
+			} else {
+				boneTransform(g, m.bones[bi], bi, an, t);
+			}
+		}
+		TV.set(m.handLocal[0], m.handLocal[1], m.handLocal[2]);
+		g.m.transformPosition(TV);
+		g.pop();
+		HW[0] = TV.x;
+		HW[1] = TV.y;
+		HW[2] = TV.z;
+		return HW;
+	}
+
+	private static void drawBone(Gfx g, Model m, int[][] cols, int bi, Anim an, float t, boolean arms) {
+		Bone b = m.bones[bi];
+		g.push();
+		if (bi == m.kar && an != null && an.name.startsWith("inspect")) {
+			// при осмотре держащая рука и нож не двигаются: вращается только сам нож
+			boneTransform(g, b, bi, anim(m, "static_idle"), 0f);
+		} else {
+			boneTransform(g, b, bi, an, t);
+		}
 		if (b.mesh != null) {
 			Mesh me = b.mesh;
 			g.meshShaded(me.pos, me.nor, cols[me.ci], me.idx, me.tris, 0.58f, 0.5f);
-		}
-		// правая рука держит рукоять (хват считается по самому ножу), левая видна только при осмотре
-		if (arms && bi == gripBoneOf(m)) {
-			gripArm(g, m);
 		}
 		for (int k : b.kids) {
 			drawBone(g, m, cols, k, an, t, arms);
@@ -419,6 +553,36 @@ final class Knives {
 	}
 
 	private static float rootScale = 0.05f;
+	private static float sink = 1f;
+	private static java.lang.reflect.Field hitF;
+	private static java.lang.reflect.Method hitLoc;
+	private static boolean hitTried;
+
+	/** Во сколько раз надо приблизить вид к камере, чтобы нож не проходил сквозь блок впереди (1 = далеко). */
+	private static float sinkTarget(Minecraft mc, Vec3 cam) {
+		try {
+			if (!hitTried) {
+				hitTried = true;
+				hitF = Minecraft.class.getField("hitResult");
+			}
+			if (hitF == null) {
+				return 1f;
+			}
+			Object hr = hitF.get(mc);
+			if (hr == null) {
+				return 1f;
+			}
+			if (hitLoc == null) {
+				hitLoc = hr.getClass().getMethod("getLocation");
+			}
+			Vec3 loc = (Vec3) hitLoc.invoke(hr);
+			double d = Math.sqrt(loc.distanceToSqr(cam));
+			return (float) Math.max(0.3, Math.min(1.0, (d - 0.12) / 0.95));
+		} catch (Throwable t) {
+			hitF = null;
+			return 1f;
+		}
+	}
 	private static final int[][] FACES = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
 	private static final float[] FSH = {0.78f, 0.95f, 0.86f, 1.0f, 0.70f, 0.82f};
 
@@ -441,15 +605,12 @@ final class Knives {
 	private static final int[] SKIN = {0xFFBE8264, 0xFFAD7455, 0xFFC99274, 0xFF9C664A};
 	private static final float[] GP = new float[3];
 
-	private static void applyYaw(Gfx g, Model m) {
-		if (KNIFE_YAW == 0f) {
-			return;
+	private static void applyYaw(Gfx g) {
+		if (KNIFE_YAW != 0f) {
+			g.rotY((float) Math.toRadians(KNIFE_YAW));
 		}
-		gripPoint(m, GP);
-		g.translate(GP[0], GP[1], GP[2]);
-		g.rotY((float) Math.toRadians(KNIFE_YAW));
-		g.translate(-GP[0], -GP[1], -GP[2]);
 	}
+	static final float FIST_X = Float.parseFloat(System.getProperty("bhd.fx", "-0.10")), FIST_Y = Float.parseFloat(System.getProperty("bhd.fy", "-0.14")), FIST_Z = Float.parseFloat(System.getProperty("bhd.fz", "0.50"));
 	static final float KNIFE_YAW = Float.parseFloat(System.getProperty("bhd.yaw", "-18"));
 
 	/**
@@ -555,14 +716,12 @@ final class Knives {
 	 * Правая рука: кулак на рукояти ножа (точка хвата берётся из выравнивания модели, она на 20% длины от рукояти),
 	 * рука идёт от кулака к плечу снизу-справа. Длина 13 пикселей, толщина 4, как у Стива.
 	 */
-	private static void gripArm(Gfx g, Model m) {
+	private static void gripArm(Gfx g, Model m, float[] hand) {
 		if (rootM == null) {
 			return;
 		}
-		gripPoint(m, GP);
-		TV.set(GP[0], GP[1], GP[2]);
-		g.m.transformPosition(TV);
-		float gx = TV.x, gy = TV.y, gz = TV.z;
+		// кулак стоит на месте: фиксированная точка перед игроком
+		float gx = hand[0], gy = hand[1], gz = hand[2];
 		// направление руки: вниз, назад к игроку и немного вправо (в системе игрока: +Z вперёд, -X вправо)
 		TV.set(0f, 0f, 0f);
 		rootM.transformPosition(TV);
@@ -816,6 +975,8 @@ final class Knives {
 			t = ((now - animStart) / 1000f) % an.len;
 		}
 
+		fireSounds(mc, (now - animStart) / 1000f);
+
 		Tracker.Snap p = Tracker.PLAYER;
 		boolean first = mc.player.getEyePosition().distanceToSqr(cam) < 1.0;
 		float size = Settings.knifeSize;
@@ -827,23 +988,27 @@ final class Knives {
 			g.world(cam.x, cam.y, cam.z);
 			g.rotY(-(float) Math.toRadians(yaw));
 			g.rotX((float) Math.toRadians(pitch));
-			g.translate(0.15f, 0.12f, -0.15f);   // ближе к экрану и чуть к центру
+			// нож не должен лезть в стены: рядом с препятствием весь вид уменьшается к камере (на экране выглядит так же)
+			float sinkT = sinkTarget(mc, cam);
+			sink += (sinkT - sink) * 0.4f;
+			g.scale(sink, sink, sink);
 			if (rootM == null) {
 				rootM = new org.joml.Matrix4f();
 			}
 			rootM.set(g.m);
 			float k = size * 0.9f / 16f;
-			rootScale = k;
+			rootScale = k * sink;
+			float[] ig = idleGrip(g, m);
+			g.translate(FIST_X, FIST_Y, FIST_Z);
 			g.scale(k, k, -k);
-			if (m.camera >= 0) {
-				Bone c = m.bones[m.camera];
-				g.translate(-c.px, -c.py, -c.pz);
-			}
-			g.translate(-m.delta[0], -m.delta[1], -m.delta[2]);
-			// нож чуть довернут к игроку: поворот вокруг вертикальной оси через точку хвата
-			applyYaw(g, m);
+			applyYaw(g);
+			g.translate(-ig[0], -ig[1], -ig[2]);
 			for (int r : m.roots) {
-				drawBone(g, m, cols, r, an, t, Settings.knifeHands);
+				drawBone(g, m, cols, r, an, t, false);
+			}
+			if (Settings.knifeHands) {
+				float[] hw = handWorld(g, m, an, t);
+				gripArm(g, m, hw);
 			}
 		} else {
 			double px = p.x(a), py = p.y(a), pz = p.z(a);
