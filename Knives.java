@@ -536,15 +536,13 @@ final class Knives {
 	private static void drawBone(Gfx g, Model m, int[][] cols, int bi, Anim an, float t, boolean arms) {
 		Bone b = m.bones[bi];
 		g.push();
-		if (bi == m.kar && an != null && an.name.startsWith("inspect")) {
-			// при осмотре держащая рука и нож не двигаются: вращается только сам нож
-			boneTransform(g, b, bi, anim(m, "static_idle"), 0f);
-		} else {
-			boneTransform(g, b, bi, an, t);
-		}
+		boneTransform(g, b, bi, an, t);
 		if (b.mesh != null) {
 			Mesh me = b.mesh;
 			g.meshShaded(me.pos, me.nor, cols[me.ci], me.idx, me.tris, 0.58f, 0.5f);
+		}
+		if (arms && bi == m.rhp) {
+			arm(g, 0);
 		}
 		for (int k : b.kids) {
 			drawBone(g, m, cols, k, an, t, arms);
@@ -611,6 +609,7 @@ final class Knives {
 		}
 	}
 	static final float FIST_X = Float.parseFloat(System.getProperty("bhd.fx", "-0.10")), FIST_Y = Float.parseFloat(System.getProperty("bhd.fy", "-0.14")), FIST_Z = Float.parseFloat(System.getProperty("bhd.fz", "0.50"));
+	static final float VIEW_X = Float.parseFloat(System.getProperty("bhd.vx", "0")), VIEW_Y = Float.parseFloat(System.getProperty("bhd.vy", "0")), VIEW_Z = Float.parseFloat(System.getProperty("bhd.vz", "0"));
 	static final float KNIFE_YAW = Float.parseFloat(System.getProperty("bhd.yaw", "-18"));
 
 	/**
@@ -808,8 +807,8 @@ final class Knives {
 	 * Рисуется в системе кости righthand_pos / lefthand_pos, поэтому следует за анимацией ножа.
 	 */
 	private static final int SKIN_PX = 8;
-	private static final float ARM_Y0 = Float.parseFloat(System.getProperty("bhd.y0", "8"));
-	private static final float ARM_Y1 = Float.parseFloat(System.getProperty("bhd.y1", "16"));
+	private static final float ARM_Y0 = Float.parseFloat(System.getProperty("bhd.y0", "6"));
+	private static final float ARM_Y1 = Float.parseFloat(System.getProperty("bhd.y1", "18"));
 	private static final boolean ARM_FLIP = Boolean.getBoolean("bhd.flip");
 
 	private static void arm(Gfx g, int side) {
@@ -821,7 +820,7 @@ final class Knives {
 			// s растёт от дальнего конца к кисти (кисть у ARM_Y1, либо у ARM_Y0 при ARM_FLIP)
 			int fromHand = ARM_FLIP ? s : n - 1 - s;
 			boolean sleeve = fromHand >= SKIN_PX * 4;
-			int base = sleeve ? 0xFF00AAAA : 0xFFC6916B;
+			int hand8 = fromHand;
 			for (int sd = 0; sd < 4; sd++) {
 				for (int ci = 0; ci < 4; ci++) {
 					float a0 = -2f + ci, a1 = a0 + 1f;
@@ -839,7 +838,9 @@ final class Knives {
 						c[k][1] = yy;
 						c[k][2] = pz;
 					}
-					float sh = (sd == 0 ? 1.0f : sd == 1 ? 0.84f : sd == 2 ? 0.68f : 0.92f) * (0.92f + 0.16f * rnd(s, sd * 4 + ci, 7 + side));
+					float rr = rnd(s / 4, sd * 4 + ci, 7 + side);
+					int base = sleeve ? 0xFF00AAAA : SKIN[rr < 0.45f ? 0 : rr < 0.72f ? 1 : rr < 0.9f ? 2 : 3];
+					float sh = sd == 0 ? 1.0f : sd == 1 ? 0.86f : sd == 2 ? 0.72f : 0.93f;
 					int col = shade(base, sh);
 					g.quad(c[0], c[1], c[2], c[3], col, col, col, col);
 				}
@@ -849,7 +850,7 @@ final class Knives {
 		for (int e = 0; e < 2; e++) {
 			float yy = e == 0 ? ARM_Y0 : ARM_Y1;
 			boolean handEnd = (e == 1) != ARM_FLIP;
-			int base = handEnd ? 0xFFC6916B : 0xFF00AAAA;
+			int base = handEnd ? SKIN[0] : 0xFF00AAAA;
 			for (int i = 0; i < 4; i++) {
 				for (int j = 0; j < 4; j++) {
 					float a0 = -2f + i, b0 = -2f + j;
@@ -992,23 +993,16 @@ final class Knives {
 			float sinkT = sinkTarget(mc, cam);
 			sink += (sinkT - sink) * 0.4f;
 			g.scale(sink, sink, sink);
-			if (rootM == null) {
-				rootM = new org.joml.Matrix4f();
-			}
-			rootM.set(g.m);
+			g.translate(VIEW_X, VIEW_Y, VIEW_Z);
 			float k = size * 0.9f / 16f;
-			rootScale = k * sink;
-			float[] ig = idleGrip(g, m);
-			g.translate(FIST_X, FIST_Y, FIST_Z);
 			g.scale(k, k, -k);
-			applyYaw(g);
-			g.translate(-ig[0], -ig[1], -ig[2]);
-			for (int r : m.roots) {
-				drawBone(g, m, cols, r, an, t, false);
+			if (m.camera >= 0) {
+				Bone c = m.bones[m.camera];
+				g.translate(-c.px, -c.py, -c.pz);
 			}
-			if (Settings.knifeHands) {
-				float[] hw = handWorld(g, m, an, t);
-				gripArm(g, m, hw);
+			g.translate(-m.delta[0], -m.delta[1], -m.delta[2]);
+			for (int r : m.roots) {
+				drawBone(g, m, cols, r, an, t, Settings.knifeHands);
 			}
 		} else {
 			double px = p.x(a), py = p.y(a), pz = p.z(a);
