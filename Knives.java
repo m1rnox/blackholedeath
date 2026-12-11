@@ -579,7 +579,7 @@ final class Knives {
 
 	/** Рука фиксируется на месте (как в покое) во время доставания и осмотра: справа, не уезжает к центру экрана. */
 	private static boolean pinOn(Anim a) {
-		return a != null && a.name != null && (a.name.startsWith("draw") || a.name.startsWith("inspect"));
+		return false;
 	}
 
 	private static boolean[] pinOf(Model m) {
@@ -652,20 +652,40 @@ final class Knives {
 	 * Осмотр: нож крутится как в оригинальной анимации (плоскостью к игроку), но точка хвата остаётся в кулаке.
 	 * Возвращает матрицу, на которую умножается текущая (рука при этом закреплена).
 	 */
+	/** Смещение кулака в анимации относительно покоя (система модели). */
+	private static float[] fistShift(Gfx g, Model m, Anim an, float t) {
+		float[] o = new float[3];
+		if (m.rhp < 0 || an == null) {
+			return o;
+		}
+		org.joml.Matrix4f a = chainMatrixRaw(g, m, m.rhp, an, t);
+		org.joml.Matrix4f i = chainMatrixRaw(g, m, m.rhp, anim(m, "static_idle"), 0f);
+		TV.set(0f, HOLD_Y, 0f);
+		a.transformPosition(TV);
+		float x = TV.x, y = TV.y, z = TV.z;
+		TV.set(0f, HOLD_Y, 0f);
+		i.transformPosition(TV);
+		o[0] = x - TV.x;
+		o[1] = y - TV.y;
+		o[2] = z - TV.z;
+		return o;
+	}
+
 	private static org.joml.Matrix4f inspectKnife(Gfx g, Model m, Anim an, float t, float w) {
 		int gb = gripBoneOf(m);
 		corrOf(g, m);
 		if (gb < 0 || m.rotM == null || m.kar < 0) {
 			return new org.joml.Matrix4f();
 		}
-		org.joml.Matrix4f mkPin = chainMatrix(g, m, m.kar, anim(m, "static_idle"), 0f);
+		org.joml.Matrix4f mkPin = chainMatrixRaw(g, m, m.kar, an, t);
+		float[] fsh = fistShift(g, m, an, t);
 		org.joml.Matrix4f mkRaw = chainMatrixRaw(g, m, m.kar, an, t);
 		org.joml.Matrix4f mgRaw = chainMatrixRaw(g, m, gb, an, t);
 		TV.set(m.grip[0], m.grip[1], m.grip[2]);
 		mgRaw.transformPosition(TV);
 		float gx = TV.x, gy = TV.y, gz = TV.z;
 		org.joml.Matrix4f rb = new org.joml.Matrix4f(blendCorr(m.rotM, w));
-		org.joml.Matrix4f f = new org.joml.Matrix4f().translate(m.cpT[0], m.cpT[1], m.cpT[2]).mul(rb)
+		org.joml.Matrix4f f = new org.joml.Matrix4f().translate(m.cpT[0] + fsh[0], m.cpT[1] + fsh[1], m.cpT[2] + fsh[2]).mul(rb)
 				.scale(m.cpSc, m.cpSc, m.cpSc).translate(-gx, -gy, -gz).mul(mkRaw);
 		return new org.joml.Matrix4f(mkPin).invert().mul(f);
 	}
@@ -1408,6 +1428,8 @@ final class Knives {
 			}
 			float[] hd = handDelta(g, m);
 			g.translate(hd[0], hd[1], hd[2]);
+			float[] fs = fistShift(g, m, an, t);
+			g.translate(-fs[0], 0f, 0f);   // рука двигается, но по бокам не уходит от правой стороны
 			for (int r : m.roots) {
 				drawBone(g, m, cols, r, an, t, Settings.knifeHands);
 			}
