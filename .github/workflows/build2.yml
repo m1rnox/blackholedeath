@@ -31,6 +31,7 @@ jobs:
           [ -f fabric.mod.json ] && mv fabric.mod.json $R/
           [ -f gradle-wrapper.jar ] && mv gradle-wrapper.jar gradle/wrapper/
           [ -f gradle-wrapper.properties ] && mv gradle-wrapper.properties gradle/wrapper/
+          [ -f knife_res.zip ] && unzip -o -q knife_res.zip -d $R && rm knife_res.zip
           find src -type f | wc -l
       - run: chmod +x ./gradlew
       - run: ./gradlew build
