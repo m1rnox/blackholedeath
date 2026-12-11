@@ -671,7 +671,20 @@ final class Knives {
 		return o;
 	}
 
-	private static org.joml.Matrix4f inspectKnife(Gfx g, Model m, Anim an, float t, float w) {
+	/** Поворот на угол a вокруг единичной оси l. */
+	private static org.joml.Matrix4f axisRot(float a, float[] l) {
+		float c = (float) Math.cos(a), sn = (float) Math.sin(a), q = 1f - c;
+		float x = l[0], y = l[1], z = l[2];
+		return new org.joml.Matrix4f(
+				q * x * x + c, q * x * y + sn * z, q * x * z - sn * y, 0f,
+				q * x * y - sn * z, q * y * y + c, q * y * z + sn * x, 0f,
+				q * x * z + sn * y, q * y * z - sn * x, q * z * z + c, 0f,
+				0f, 0f, 0f, 1f);
+	}
+
+	static final float IFLIP = Float.parseFloat(System.getProperty("bhd.iflip", "0"));
+
+	private static org.joml.Matrix4f inspectKnife(Gfx g, Model m, Anim an, float t, float w, boolean full) {
 		int gb = gripBoneOf(m);
 		corrOf(g, m);
 		if (gb < 0 || m.rotM == null || m.kar < 0) {
@@ -679,14 +692,44 @@ final class Knives {
 		}
 		org.joml.Matrix4f mkPin = chainMatrixRaw(g, m, m.kar, an, t);
 		float[] fsh = fistShift(g, m, an, t);
-		org.joml.Matrix4f mkRaw = chainMatrixRaw(g, m, m.kar, an, t);
+		org.joml.Matrix4f mkRaw = mkPin;
 		org.joml.Matrix4f mgRaw = chainMatrixRaw(g, m, gb, an, t);
 		TV.set(m.grip[0], m.grip[1], m.grip[2]);
 		mgRaw.transformPosition(TV);
 		float gx = TV.x, gy = TV.y, gz = TV.z;
+		float px = m.cpT[0] + fsh[0], py = m.cpT[1] + fsh[1], pz = m.cpT[2] + fsh[2];
+		if (!full) {
+			// доставание: по бокам нож держится у кулака, а подъём/глубину оставляем из анимации
+			TV.set(m.grip[0], m.grip[1], m.grip[2]);
+			chainMatrixRaw(g, m, gb, anim(m, "static_idle"), 0f).transformPosition(TV);
+			py += gy - TV.y - fsh[1];
+			pz += gz - TV.z - fsh[2];
+		}
 		org.joml.Matrix4f rb = new org.joml.Matrix4f(blendCorr(m.rotM, w));
-		org.joml.Matrix4f f = new org.joml.Matrix4f().translate(m.cpT[0] + fsh[0], m.cpT[1] + fsh[1], m.cpT[2] + fsh[2]).mul(rb)
+		org.joml.Matrix4f f = new org.joml.Matrix4f().translate(px, py, pz).mul(rb)
 				.scale(m.cpSc, m.cpSc, m.cpSc).translate(-gx, -gy, -gz).mul(mkRaw);
+		if (full) {
+			// осмотр: плоская сторона ножа поворачивается лицом к игроку (кручение вокруг длинной оси ножа)
+			float[] p = m.align;
+			float[] l = dir(f, new float[] {p[6], p[7], p[8]});
+			float[] n = dir(f, new float[] {p[0], p[1], p[2]});
+			float lz = l[2];
+			// «к игроку» в системе модели — это +z
+			float[] tp = {-l[0] * lz, -l[1] * lz, 1f - l[2] * lz};
+			float tl = (float) Math.sqrt(tp[0] * tp[0] + tp[1] * tp[1] + tp[2] * tp[2]);
+			if (tl > 0.2f) {
+				tp[0] /= tl;
+				tp[1] /= tl;
+				tp[2] /= tl;
+				float[] c = cross(n, tp);
+				float sn = c[0] * l[0] + c[1] * l[1] + c[2] * l[2];
+				float cs = n[0] * tp[0] + n[1] * tp[1] + n[2] * tp[2];
+				float phi = (float) Math.atan2(sn, cs) + (float) Math.toRadians(IFLIP);
+				float wt = (1f - Math.abs(lz)) * (1f - w);
+				org.joml.Matrix4f rr = new org.joml.Matrix4f().translate(px, py, pz).mul(axisRot(phi * wt, l)).translate(-px, -py, -pz);
+				f = new org.joml.Matrix4f(rr).mul(f);
+			}
+		}
 		return new org.joml.Matrix4f(mkPin).invert().mul(f);
 	}
 
@@ -920,7 +963,9 @@ final class Knives {
 			if (bi == m.kar && k != m.rh && ALIGN_HOLD) {
 				g.push();
 				if (an != null && an.name != null && an.name.startsWith("inspect") && !Boolean.getBoolean("bhd.nolock")) {
-					g.m.mul(inspectKnife(g, m, an, t, holdWeight(an, t)));
+					g.m.mul(inspectKnife(g, m, an, t, holdWeight(an, t), true));
+				} else if (an != null && an.name != null && an.name.startsWith("draw") && !Boolean.getBoolean("bhd.nolock")) {
+					g.m.mul(inspectKnife(g, m, an, t, 1f, false));
 				} else {
 					g.m.mul(corrW(g, m, holdWeight(an, t)));
 				}
