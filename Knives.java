@@ -460,21 +460,51 @@ final class Knives {
 	private static final float[] TR = new float[3], TP = new float[3], TS = new float[3];
 
 	/** Применяет к g преобразование кости bi (позиция, поворот, масштаб) в момент t анимации an. */
+	/** Во сколько раз ослабляется движение руки (но не ножа) при доставании: рука не уезжает к центру экрана. */
+	private static float wrap180(float d) {
+		return d - 360f * Math.round(d / 360f);
+	}
+
+	private static float curDamp = 1f;
+	private static Anim curBase;
+	private static final float[] TB = new float[3];
+	static final float DRAW_DAMP = Float.parseFloat(System.getProperty("bhd.dd", "0.4"));
+
 	private static void boneTransform(Gfx g, Bone b, int bi, Anim an, float t) {
 		float rx = b.rx, ry = b.ry, rz = b.rz, ax = 0f, ay = 0f, az = 0f, sx = 1f, sy = 1f, sz = 1f;
 		if (an != null && an.tracks[bi] != null) {
 			Track tr = an.tracks[bi];
 			if (tr.rot != null) {
 				sample(tr.rot, an.nf, an.loop, t, an.len, TR);
-				rx += TR[0];
-				ry += TR[1];
-				rz += TR[2];
+				float b0 = 0f, b1 = 0f, b2 = 0f;
+				if (curBase != null && curBase.tracks[bi] != null && curBase.tracks[bi].rot != null) {
+					sample(curBase.tracks[bi].rot, curBase.nf, curBase.loop, 0f, curBase.len, TB);
+					b0 = TB[0];
+					b1 = TB[1];
+					b2 = TB[2];
+				}
+				if (curDamp == 1f) {
+					rx += TR[0];
+					ry += TR[1];
+					rz += TR[2];
+				} else {
+					rx += b0 + wrap180(TR[0] - b0) * curDamp;
+					ry += b1 + wrap180(TR[1] - b1) * curDamp;
+					rz += b2 + wrap180(TR[2] - b2) * curDamp;
+				}
 			}
 			if (tr.pos != null) {
 				sample(tr.pos, an.nf, an.loop, t, an.len, TP);
-				ax = TP[0];
-				ay = TP[1];
-				az = TP[2];
+				float c0 = 0f, c1 = 0f, c2 = 0f;
+				if (curBase != null && curBase.tracks[bi] != null && curBase.tracks[bi].pos != null) {
+					sample(curBase.tracks[bi].pos, curBase.nf, curBase.loop, 0f, curBase.len, TB);
+					c0 = TB[0];
+					c1 = TB[1];
+					c2 = TB[2];
+				}
+				ax = c0 + (TP[0] - c0) * curDamp;
+				ay = c1 + (TP[1] - c1) * curDamp;
+				az = c2 + (TP[2] - c2) * curDamp;
 			}
 			if (tr.scale != null) {
 				sample(tr.scale, an.nf, an.loop, t, an.len, TS);
@@ -601,11 +631,37 @@ final class Knives {
 	}
 
 	private static void poseTransform(Gfx g, Model m, int bi, Anim a, float t) {
-		if (pinOn(a) && pinOf(m)[bi]) {
-			boneTransform(g, m.bones[bi], bi, anim(m, "static_idle"), 0f);
-		} else {
+		boneTransform(g, m.bones[bi], bi, a, t);
+	}
+
+	private static boolean isDraw(Anim a) {
+		return a != null && a.name != null && a.name.startsWith("draw");
+	}
+
+	/**
+	 * Поправка к доставанию: движение руки ослабляется (рука не уезжает к центру экрана), конец анимации остаётся
+	 * точно в положении покоя. Считается как плавное смешивание «покой → анимация» по матрице носителя ножа и руки.
+	 */
+	private static org.joml.Matrix4f drawK(Gfx g, Model m, Anim a, float t) {
+		if (!isDraw(a) || m.kar < 0) {
+			return null;
+		}
+		org.joml.Matrix4f ma = chainCore(g, m, m.kar, a, t);
+		org.joml.Matrix4f mi = chainCore(g, m, m.kar, anim(m, "static_idle"), 0f);
+		org.joml.Matrix4f rel = new org.joml.Matrix4f(mi).invert().mul(ma);
+		org.joml.Matrix4f relK = new org.joml.Matrix4f(blendCorr(rel, DRAW_DAMP));
+		return new org.joml.Matrix4f(mi).mul(relK).mul(new org.joml.Matrix4f(ma).invert());
+	}
+
+	private static org.joml.Matrix4f chainCore(Gfx g, Model m, int bone, Anim a, float t) {
+		g.push();
+		g.m.identity();
+		for (int bi : chainTo(m, bone)) {
 			boneTransform(g, m.bones[bi], bi, a, t);
 		}
+		org.joml.Matrix4f r = new org.joml.Matrix4f(g.m);
+		g.pop();
+		return r;
 	}
 
 	/** Насколько точка хвата ножа ушла от своего места в покое (в системе кости кисти-носителя), чтобы нож крутился на месте в руке. */
@@ -638,13 +694,11 @@ final class Knives {
 
 	/** Как chainMatrix, но без фиксации руки: настоящее положение кости в анимации. */
 	private static org.joml.Matrix4f chainMatrixRaw(Gfx g, Model m, int bone, Anim a, float t) {
-		g.push();
-		g.m.identity();
-		for (int bi : chainTo(m, bone)) {
-			boneTransform(g, m.bones[bi], bi, a, t);
+		org.joml.Matrix4f r = chainCore(g, m, bone, a, t);
+		org.joml.Matrix4f k = drawK(g, m, a, t);
+		if (k != null) {
+			r = new org.joml.Matrix4f(k).mul(r);
 		}
-		org.joml.Matrix4f r = new org.joml.Matrix4f(g.m);
-		g.pop();
 		return r;
 	}
 
@@ -710,9 +764,12 @@ final class Knives {
 			cv = norm(new float[] {tc[0] - ax[0] * d, tc[1] - ax[1] * d, tc[2] - ax[2] * d});
 			TV.set(0f, ARM_Y1 - PALM_BACK, 0f);
 			mnRaw.transformPosition(TV);
-			px = TV.x + cv[0] * PALM_UP;
-			py = TV.y + cv[1] * PALM_UP;
-			pz = TV.z + cv[2] * PALM_UP;
+			float ppx = TV.x + cv[0] * PALM_UP, ppy = TV.y + cv[1] * PALM_UP, ppz = TV.z + cv[2] * PALM_UP;
+			// на краях анимации нож в обычном хвате, в середине — на ладони (плавно, без скачка)
+			float wp = 1f - w;
+			px += (ppx - px) * wp;
+			py += (ppy - py) * wp;
+			pz += (ppz - pz) * wp;
 		}
 		if (!full) {
 			// доставание: по бокам нож держится у кулака, а подъём/глубину оставляем из анимации
@@ -914,9 +971,12 @@ final class Knives {
 		if (an == null || an.name == null || !an.name.startsWith("inspect")) {
 			return 1f;
 		}
-		float e = Math.min(t, an.len - t);
-		float w = 1f - e / 0.35f;
-		return w < 0f ? 0f : (w > 1f ? 1f : w);
+		// плавный выход в начале и особенно возврат в конце (раньше нож резко «прыгал» на место)
+		float a = 1f - t / 0.5f;
+		float b = 1f - (an.len - t) / 1.1f;
+		float w = Math.max(a, b);
+		w = w < 0f ? 0f : (w > 1f ? 1f : w);
+		return w * w * (3f - 2f * w);
 	}
 
 	private static final org.joml.Matrix4f BL = new org.joml.Matrix4f();
@@ -1498,6 +1558,10 @@ final class Knives {
 			g.translate(hd[0], hd[1], hd[2]);
 			float[] fs = fistShift(g, m, an, t);
 			g.translate(-fs[0], 0f, 0f);   // рука двигается, но по бокам не уходит от правой стороны
+			org.joml.Matrix4f dk = drawK(g, m, an, t);
+			if (dk != null) {
+				g.m.mul(dk);
+			}
 			for (int r : m.roots) {
 				drawBone(g, m, cols, r, an, t, Settings.knifeHands);
 			}
