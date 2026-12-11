@@ -682,6 +682,7 @@ final class Knives {
 				0f, 0f, 0f, 1f);
 	}
 
+	static final float PALM_BACK = Float.parseFloat(System.getProperty("bhd.pb", "5.2")), PALM_UP = Float.parseFloat(System.getProperty("bhd.pu", "1.1"));
 	static final float IFLIP = Float.parseFloat(System.getProperty("bhd.iflip", "0"));
 
 	private static org.joml.Matrix4f inspectKnife(Gfx g, Model m, Anim an, float t, float w, boolean full) {
@@ -698,6 +699,19 @@ final class Knives {
 		mgRaw.transformPosition(TV);
 		float gx = TV.x, gy = TV.y, gz = TV.z;
 		float px = m.cpT[0] + fsh[0], py = m.cpT[1] + fsh[1], pz = m.cpT[2] + fsh[2];
+		if (an.name != null && an.name.startsWith("inspect")) {
+			// осмотр: нож лежит на ладони — на стороне руки, обращённой к игроку, рядом с кулаком
+			org.joml.Matrix4f mnRaw = chainMatrixRaw(g, m, m.rhp, an, t);
+			float[] ax = dir(mnRaw, new float[] {0f, 1f, 0f});
+			float[] tc = norm(new float[] {9.8f, 4.4f, 13.3f});
+			float d = tc[0] * ax[0] + tc[1] * ax[1] + tc[2] * ax[2];
+			float[] cv = norm(new float[] {tc[0] - ax[0] * d, tc[1] - ax[1] * d, tc[2] - ax[2] * d});
+			TV.set(0f, ARM_Y1 - PALM_BACK, 0f);
+			mnRaw.transformPosition(TV);
+			px = TV.x + cv[0] * PALM_UP;
+			py = TV.y + cv[1] * PALM_UP;
+			pz = TV.z + cv[2] * PALM_UP;
+		}
 		if (!full) {
 			// доставание: по бокам нож держится у кулака, а подъём/глубину оставляем из анимации
 			TV.set(m.grip[0], m.grip[1], m.grip[2]);
@@ -965,7 +979,7 @@ final class Knives {
 				if (an != null && an.name != null && an.name.startsWith("inspect") && !Boolean.getBoolean("bhd.nolock")) {
 					g.m.mul(inspectKnife(g, m, an, t, holdWeight(an, t), true));
 				} else if (an != null && an.name != null && an.name.startsWith("draw") && !Boolean.getBoolean("bhd.nolock")) {
-					g.m.mul(inspectKnife(g, m, an, t, 1f, false));
+					g.m.mul(inspectKnife(g, m, an, t, 1f, true));
 				} else {
 					g.m.mul(corrW(g, m, holdWeight(an, t)));
 				}
