@@ -2,14 +2,22 @@
  "model": {
   "type": "minecraft:condition",
   "property": "minecraft:keybind_down",
-  "keybind": "key.blackholedeath.glass",
+  "keybind": "key.blackholedeath.knife_copper",
   "on_true": {
-   "type": "minecraft:model",
-   "model": "blackholedeath:item/glass_copper_sword"
+   "type": "minecraft:empty"
   },
   "on_false": {
-   "type": "minecraft:model",
-   "model": "minecraft:item/copper_sword"
+   "type": "minecraft:condition",
+   "property": "minecraft:keybind_down",
+   "keybind": "key.blackholedeath.glass",
+   "on_true": {
+    "type": "minecraft:model",
+    "model": "blackholedeath:item/glass_copper_sword"
+   },
+   "on_false": {
+    "type": "minecraft:model",
+    "model": "minecraft:item/copper_sword"
+   }
   }
  }
 }

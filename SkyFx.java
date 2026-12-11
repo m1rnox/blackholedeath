@@ -139,9 +139,9 @@ final class SkyFx {
 			float pulse = 0.6f + 0.4f * Gfx.fsin(t * (0.4f + ExplosionFx.rh(i, 15)) + i * 2.3f);
 			float r = (1.4f + 3.2f * ExplosionFx.rh(i, 16)) * (0.85f + 0.15f * pulse);
 			int[] rgb = tint(ORB_COL[i % ORB_COL.length], now);
-			g.discN(p, r, cl, argb(rgb, 70 * pulse), argb(rgb, 0), quality == 0 ? 6 : 8);
+			g.discN(p, r, cl, argb(rgb, 70 * pulse), argb(rgb, 0), quality == 0 ? 10 : 14);
 			if (quality > 0) {
-				g.discN(Gfx.p(p[0], p[1], p[2]), r * 0.35f, cl, argb(rgb, 95 * pulse), argb(rgb, 0), 5);
+				g.discN(Gfx.p(p[0], p[1], p[2]), r * 0.35f, cl, argb(rgb, 95 * pulse), argb(rgb, 0), 8);
 			}
 		}
 	}
@@ -195,31 +195,35 @@ final class SkyFx {
 
 	private static void ribbons(Gfx g, float[] cl, float t, long now, float am) {
 		int n = Math.max(2, Math.round(4 * am));
-		final int N = quality == 0 ? 14 : 22;
+		final int N = quality == 0 ? 30 : 48;
+		float[][] pts = new float[N + 1][];
+		float[] hw = new float[N + 1], al = new float[N + 1], hw2 = new float[N + 1], al2 = new float[N + 1];
 		for (int i = 0; i < n; i++) {
 			float base = i * Gfx.TAU / n + t * 0.02f;
-			int[] rgb = tint(Gfx.hsvToRgb((0.52f + 0.38f * ExplosionFx.rh(i, 21) + t * 0.01f) % 1f, 0.55f, 1f), now);
-			float[] prev = null;
+			int[] c = tint(Gfx.hsvToRgb((0.52f + 0.38f * ExplosionFx.rh(i, 21) + t * 0.01f) % 1f, 0.55f, 1f), now);
+			int rgb = (c[0] << 16) | (c[1] << 8) | c[2];
+			if (!vis(dir(base + 0.85f, 0.6f, 62f))) {
+				continue;
+			}
 			for (int k = 0; k <= N; k++) {
 				float u = k / (float) N;
 				float az = base + u * 1.7f + 0.35f * Gfx.fsin(t * 0.2f + i);
 				float el = 0.55f + 0.3f * Gfx.fsin(u * 6.5f + t * 0.35f + i * 2f) + 0.15f * Gfx.fsin(u * 11f - t * 0.5f);
 				float[] p = dir(az, Math.max(0.1f, el), 62f);
-				if (!vis(p)) {
-					prev = null;
-					continue;
-				}
-				float env = (float) Math.sin(Math.PI * u);
-				if (prev != null) {
-					if (quality > 0) {
-						g.ribbon(prev, p, 0.3f + 1.3f * env, cl, argb(rgb, 30 * env));
-					}
-					g.ribbon(prev, p, 0.12f + 0.55f * env, cl, argb(rgb, 110 * env));
-				}
-				if (k % 4 == 0) {
-					g.discN(Gfx.p(p[0], p[1], p[2]), 0.9f * env + 0.2f, cl, argb(rgb, 110 * env), argb(rgb, 0), 5);
-				}
-				prev = Gfx.p(p[0], p[1], p[2]);
+				pts[k] = new float[] {p[0], p[1], p[2]};
+				float env = (float) Math.pow(Math.sin(Math.PI * u), 0.8);
+				hw[k] = 0.15f + 0.6f * env;
+				al[k] = 150f * env;
+				hw2[k] = 0.4f + 1.6f * env;
+				al2[k] = 48f * env;
+			}
+			if (quality > 0) {
+				g.softRibbon(pts, N + 1, hw2, al2, rgb, cl);
+			}
+			g.softRibbon(pts, N + 1, hw, al, rgb, cl);
+			for (int k = 0; k <= N; k += 6) {
+				float u = k / (float) N, env = (float) Math.sin(Math.PI * u);
+				g.discN(Gfx.p(pts[k][0], pts[k][1], pts[k][2]), 0.9f * env + 0.2f, cl, argb(c, 105 * env), argb(c, 0), 6);
 			}
 		}
 	}
@@ -288,17 +292,22 @@ final class SkyFx {
 				float uu = (float) Math.pow(u, 1.15f);
 				float[] head = dir(az0 + dAz * uu, el0 + dEl * uu, d);
 				float hx = head[0], hy = head[1], hz = head[2];
-				float[] prev = Gfx.p(hx, hy, hz);
-				int segs = 16;
-				for (int k = 1; k <= segs; k++) {
+				int segs = 18;
+				float[][] pts = new float[segs + 1][];
+				float[] hwA = new float[segs + 1], alA = new float[segs + 1], hwB = new float[segs + 1], alB = new float[segs + 1];
+				for (int k = 0; k <= segs; k++) {
 					float back = k / (float) segs;
 					float ub = Math.max(0f, uu - back * 0.28f);
 					float[] p = dir(az0 + dAz * ub, el0 + dEl * ub, d);
-					float w = (1f - back);
-					g.ribbon(prev, p, 0.12f + 0.75f * w, cl, argb(tailC, 55 * w * w));
-					g.ribbon(prev, p, 0.05f + 0.28f * w, cl, argb(hot, 190 * w * w));
-					prev = Gfx.p(p[0], p[1], p[2]);
+					pts[k] = new float[] {p[0], p[1], p[2]};
+					float w = 1f - back;
+					hwA[k] = 0.06f + 0.9f * w;
+					alA[k] = 70f * w * w;
+					hwB[k] = 0.03f + 0.3f * w;
+					alB[k] = 215f * w * w;
 				}
+				g.softRibbon(pts, segs + 1, hwA, alA, (tailC[0] << 16) | (tailC[1] << 8) | tailC[2], cl);
+				g.softRibbon(pts, segs + 1, hwB, alB, (hot[0] << 16) | (hot[1] << 8) | hot[2], cl);
 				float flick = 0.85f + 0.15f * Gfx.fsin(t * 40f);
 				g.disc(Gfx.p(hx, hy, hz), 3.6f * flick, cl, argb(tailC, 110), argb(tailC, 0));
 				g.disc(Gfx.p(hx, hy, hz), 1.5f * flick, cl, argb(hot, 250), argb(hot, 0));

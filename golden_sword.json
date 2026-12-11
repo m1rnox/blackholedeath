@@ -2,14 +2,22 @@
  "model": {
   "type": "minecraft:condition",
   "property": "minecraft:keybind_down",
-  "keybind": "key.blackholedeath.glass",
+  "keybind": "key.blackholedeath.knife_golden",
   "on_true": {
-   "type": "minecraft:model",
-   "model": "blackholedeath:item/glass_golden_sword"
+   "type": "minecraft:empty"
   },
   "on_false": {
-   "type": "minecraft:model",
-   "model": "minecraft:item/golden_sword"
+   "type": "minecraft:condition",
+   "property": "minecraft:keybind_down",
+   "keybind": "key.blackholedeath.glass",
+   "on_true": {
+    "type": "minecraft:model",
+    "model": "blackholedeath:item/glass_golden_sword"
+   },
+   "on_false": {
+    "type": "minecraft:model",
+    "model": "minecraft:item/golden_sword"
+   }
   }
  }
 }

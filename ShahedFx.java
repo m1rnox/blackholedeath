@@ -21,7 +21,7 @@ final class ShahedFx implements DeathFx.Fx {
 	private static final float SCALE = 3.3f;
 	private static final float HALF = ShahedModel.LENGTH * SCALE * 0.5f;
 
-	private final Mob mob;
+	private Mob mob;
 	private final ClientLevel level;
 	private double tx, ty, tz;
 	private final double sx, sy, sz;
@@ -32,6 +32,8 @@ final class ShahedFx implements DeathFx.Fx {
 	private ExplosionFx boom;
 	private boolean revived = false;
 	private boolean reviveFailed = false;
+	private int reviveAttempts = 0;
+	private double footX, footY, footZ;
 	private int lastEngineK = -100;
 	private boolean whistled = false;
 	private double lastDist = -1;
@@ -60,6 +62,9 @@ final class ShahedFx implements DeathFx.Fx {
 			tx = mob.getX();
 			ty = mob.getY() + mob.getBbHeight() * 0.5;
 			tz = mob.getZ();
+			footX = mob.getX();
+			footY = mob.getY();
+			footZ = mob.getZ();
 		}
 	}
 
@@ -114,9 +119,15 @@ final class ShahedFx implements DeathFx.Fx {
 		if (boom == null) {
 			updateTarget();
 			updateDir();
-			if (mob.isRemoved() && !revived && !reviveFailed) {
-				// сервер убрал тело (примерно через секунду после смерти): возвращаем моба в мир на клиенте
-				reviveFailed = !reviveMob();
+			if (mob.isRemoved() && !reviveFailed) {
+				// сервер убрал тело (примерно через секунду после смерти): возвращаем моба в мир на клиенте;
+				// если не вышло (или его убрали снова) — ставим вместо него точную копию того же вида
+				boolean ok = reviveAttempts < 3 && reviveMob();
+				reviveAttempts++;
+				if (!ok) {
+					ok = makeDecoy();
+				}
+				reviveFailed = !ok;
 			}
 			if (mob.isRemoved() && reviveFailed) {
 				// вернуть не удалось: не летим вхолостую, бомба сразу попадает в то место, где стоял моб
@@ -176,6 +187,69 @@ final class ShahedFx implements DeathFx.Fx {
 			if (k < HIT_TICK - 8) {
 				Sounds.play(level, Sounds.SHAHED_FALL, tx, ty, tz, 7.0f, 1.0f);
 			}
+		}
+	}
+
+	/** Запасной вариант: новая копия моба того же вида в том же месте и с той же экипировкой (только на клиенте). */
+	private boolean makeDecoy() {
+		try {
+			Object type = mob.getType();
+			java.lang.reflect.Method create = null;
+			Object reason = null;
+			for (java.lang.reflect.Method m : type.getClass().getMethods()) {
+				if (m.getName().equals("create") && m.getParameterCount() == 2 && m.getParameterTypes()[0].isInstance(level)
+						&& m.getParameterTypes()[1].isEnum()) {
+					Object[] cs = m.getParameterTypes()[1].getEnumConstants();
+					reason = cs[0];
+					for (Object c : cs) {
+						if (c.toString().equals("LOAD")) {
+							reason = c;
+						}
+					}
+					create = m;
+					break;
+				}
+			}
+			if (create == null) {
+				return false;
+			}
+			Object o = create.invoke(type, level, reason);
+			if (!(o instanceof Mob d)) {
+				return false;
+			}
+			d.setPos(footX, footY, footZ);
+			d.setYRot(mob.getYRot());
+			d.setXRot(mob.getXRot());
+			d.setYBodyRot(mob.getYRot());
+			d.setYHeadRot(mob.getYRot());
+			for (net.minecraft.world.entity.EquipmentSlot slot : net.minecraft.world.entity.EquipmentSlot.values()) {
+				try {
+					d.setItemSlot(slot, mob.getItemBySlot(slot));
+				} catch (Throwable ignored) {
+					// слот не поддерживается
+				}
+			}
+			java.lang.reflect.Method add = null;
+			for (java.lang.reflect.Method m : level.getClass().getMethods()) {
+				if (m.getName().equals("addEntity") && m.getParameterCount() == 1 && m.getParameterTypes()[0].isAssignableFrom(d.getClass())) {
+					add = m;
+					break;
+				}
+			}
+			if (add == null) {
+				return false;
+			}
+			add.invoke(level, d);
+			if (d.isRemoved()) {
+				return false;
+			}
+			DeathFx.PROTECTED.remove(mob.getId());
+			mob = d;
+			revived = true;
+			DeathFx.PROTECTED.add(d.getId());
+			return true;
+		} catch (Throwable t) {
+			return false;
 		}
 	}
 

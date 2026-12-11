@@ -37,8 +37,27 @@ public class BlackHoleDeathClient implements ClientModInitializer {
 		KeyMapping glassKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
 				"key.blackholedeath.glass", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, category));
 
+		// вторая скрытая клавиша: прячет обычный меч в руке, пока вместо него рисуется нож из CS2
+		// по одной скрытой клавише на каждый вид меча: прячет обычный меч, только если на нём стоит нож
+		KeyMapping[] knifeKeys = new KeyMapping[Settings.SWORD_IDS.length];
+		for (int i = 0; i < knifeKeys.length; i++) {
+			knifeKeys[i] = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+					"key.blackholedeath.knife_" + Settings.SWORD_IDS[i], InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, category));
+		}
+		// настоящая клавиша: показать нож (анимация осмотра), по умолчанию Z
+		KeyMapping inspectKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(
+				"key.blackholedeath.inspect", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_Z, category));
+
 		ClientTickEvents.END_CLIENT_TICK.register(mc -> {
 			glassKey.setDown(Settings.glassSword);
+			for (int i = 0; i < knifeKeys.length; i++) {
+				knifeKeys[i].setDown(Settings.knifeOn && !Settings.knifeMap[i].isEmpty());
+			}
+			while (inspectKey.consumeClick()) {
+				if (mc.screen == null) {
+					Knives.inspect();
+				}
+			}
 			onTick(mc, settingsKey, emoteKey);
 		});
 		LevelRenderEvents.BEFORE_TRANSLUCENT_TERRAIN.register(FxRenderer::render);

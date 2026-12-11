@@ -16,8 +16,9 @@ import net.minecraft.network.chat.Component;
 public class SettingsScreen extends Screen {
 	private static int tab = 0;
 	private static int page = 0;
-	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Стрелы", "Скин / FPS"};
-	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.MAGENTA};
+	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Стрелы", "Ножи", "Скин / FPS"};
+	private static final int KNIFE_TAB = 9;
+	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.MAGENTA};
 
 	private static final class Item {
 		final String label;
@@ -26,6 +27,8 @@ public class SettingsScreen extends Screen {
 		final Supplier<Integer> swatch;
 		final Runnable action;
 		int x, y, w, h;
+		Supplier<int[]> iconFn;
+		Supplier<Boolean> selFn;
 
 		Item(String label, Supplier<String> value, Supplier<Boolean> toggle, Supplier<Integer> swatch, Runnable action) {
 			this.label = label;
@@ -206,6 +209,30 @@ public class SettingsScreen extends Screen {
 						() -> Settings.arrowDelay = Settings.next(Settings.arrowDelay, Settings.ARROW_DELAYS)));
 				l.add(toggle("Шахед прилетает на место, куда упала стрела", () -> Settings.arrowLanding, () -> Settings.arrowLanding = !Settings.arrowLanding));
 			}
+			case 9 -> {
+				l.add(toggle("Ножи CS2 (вкл/выкл всё)", () -> Settings.knifeOn, () -> Settings.knifeOn = !Settings.knifeOn));
+				l.add(choice("Для какого меча выбираем нож", () -> Settings.SWORD_NAMES[Settings.knifeSel],
+						() -> Settings.knifeSel = (Settings.knifeSel + 1) % Settings.SWORD_IDS.length));
+				l.add(toggle("Руки в первом лице (осмотр: клавиша Z)", () -> Settings.knifeHands, () -> Settings.knifeHands = !Settings.knifeHands));
+				l.add(choice("Размер ножа", () -> "x" + Settings.knifeSize,
+						() -> Settings.knifeSize = Settings.next(Settings.knifeSize, Settings.KNIFE_SIZES)));
+				Item none = choice("Обычный меч (без ножа)", () -> Settings.knifeMap[Settings.knifeSel].isEmpty() ? "ВЫБРАН" : "",
+						() -> Settings.knifeMap[Settings.knifeSel] = "");
+				none.selFn = () -> Settings.knifeMap[Settings.knifeSel].isEmpty();
+				l.add(none);
+				for (Knives.Entry e : Knives.all()) {
+					Item it = choice(e.name, () -> Settings.knifeMap[Settings.knifeSel].equals(e.id) ? "ВЫБРАН" : "", () -> {
+						Settings.knifeMap[Settings.knifeSel] = e.id;
+						Settings.knifeOn = true;
+					});
+					it.iconFn = e::icon;
+					it.selFn = () -> Settings.knifeMap[Settings.knifeSel].equals(e.id);
+					l.add(it);
+				}
+				if (Knives.all().isEmpty()) {
+					l.add(new Item("Файл с ножами не найден (knife_pack.bin).", null, null, null, null));
+				}
+			}
 			default -> {
 				l.add(choice("Скин (виден только вам)", () -> Settings.skin.label,
 						() -> Settings.skin = Settings.next(Settings.skin, Settings.Skin.values())));
@@ -258,7 +285,7 @@ public class SettingsScreen extends Screen {
 			Item it = all.get(i);
 			it.x = cx0;
 			it.y = cy0 + (i - page * perPage) * (rh + gap);
-			it.w = cw;
+			it.w = tab == KNIFE_TAB ? cw - 112 : cw;
 			it.h = rh;
 			items.add(it);
 			if (it.action != null) {
@@ -384,7 +411,17 @@ public class SettingsScreen extends Screen {
 				Neon.rrect(g, ix, iy, it.w, it.h, 4, Neon.withAlpha(accent, Math.round(90 + 140 * hv + 25 * pulse)));
 				Neon.rrect(g, ix + 1, iy + 1, it.w - 2, it.h - 2, 3,
 						mix(Neon.mulA(Neon.ROW, 1f), mix(Neon.mulA(Neon.ROW_HOVER, 1f), Neon.withAlpha(accent, 90), pulse), hv));
-				txt(g, it.label, ix + 12 + Math.round(hv * 2f), ty, Neon.TEXT, false);
+				int labelX = ix + 12 + Math.round(hv * 2f);
+				boolean sel = it.selFn != null && it.selFn.get();
+				if (it.iconFn != null) {
+					int isz = it.h - 6;
+					drawIcon(g, it.iconFn.get(), ix + 6, iy + 3, isz, 20);
+					labelX += isz + 2;
+				}
+				if (sel) {
+					Neon.rrect(g, ix, iy, 3, it.h, 1, Neon.withAlpha(Neon.GREEN, 255));
+				}
+				txt(g, it.label, labelX, ty, sel ? Neon.GREEN : Neon.TEXT, false);
 				String val = it.value == null ? "" : it.value.get();
 				int vw = this.font.width(val);
 				if (it.toggle != null) {
@@ -408,6 +445,34 @@ public class SettingsScreen extends Screen {
 			}
 			Neon.fade = k;
 
+			// большая картинка выбранного ножа справа
+			if (tab == KNIFE_TAB) {
+				String curId = Settings.knifeMap[Settings.knifeSel];
+				Knives.Entry se = curId.isEmpty() ? null : Knives.find(curId);
+				if (se == null) {
+					int bx = cx0 + cw - 104, by0 = cy0 + oy;
+					Neon.rrect(g, bx, by0, 104, 128, 5, Neon.withAlpha(accent, 150));
+					Neon.rrect(g, bx + 1, by0 + 1, 102, 126, 4, Neon.mulA(Neon.ROW, 1f));
+					String t1 = Settings.SWORD_NAMES[Settings.knifeSel];
+					txt(g, t1, bx + 52 - this.font.width(t1) / 2, by0 + 50, Neon.TEXT, false);
+					txt(g, "без ножа", bx + 52 - this.font.width("без ножа") / 2, by0 + 64, Neon.DIM, false);
+				} else {
+					int bx = cx0 + cw - 104, by0 = cy0 + oy;
+					Neon.rrect(g, bx, by0, 104, 128, 5, Neon.withAlpha(accent, 150));
+					Neon.rrect(g, bx + 1, by0 + 1, 102, 126, 4, Neon.mulA(Neon.ROW, 1f));
+					drawIcon(g, se.icon(), bx + 4, by0 + 4, 96, 32);
+					String nm = se.name;
+					int bar = nm.indexOf('|');
+					String l1 = bar < 0 ? nm : nm.substring(0, bar).trim(), l2 = bar < 0 ? "" : nm.substring(bar + 1).trim();
+					String sn = Settings.SWORD_NAMES[Settings.knifeSel];
+					txt(g, sn, bx + 52 - this.font.width(sn) / 2, by0 + 93, Neon.DIM, false);
+					txt(g, l1, bx + 52 - this.font.width(l1) / 2, by0 + 104, Neon.TEXT, false);
+					if (!l2.isEmpty()) {
+						txt(g, l2, bx + 52 - this.font.width(l2) / 2, by0 + 115, accent, false);
+					}
+				}
+			}
+
 			// страницы
 			if (pages > 1) {
 				drawSmall(g, prevRect, "<", mouseX, mouseY, accent, oy, "pp");
@@ -423,6 +488,21 @@ public class SettingsScreen extends Screen {
 			txt(g, done, doneRect[0] + (doneRect[2] - this.font.width(done)) / 2, doneRect[1] + 9 + oy, 0xFFFFFFFF, true);
 		} finally {
 			Neon.fade = 1f;
+		}
+	}
+
+	/** Рисует иконку 32x32 квадратиками n x n (без текстур, чтобы не зависеть от версии рендера). */
+	private void drawIcon(GuiGraphicsExtractor g, int[] icon, int x, int y, int size, int n) {
+		for (int j = 0; j < n; j++) {
+			int y0 = y + Math.round(j * size / (float) n), y1 = y + Math.round((j + 1) * size / (float) n);
+			for (int i = 0; i < n; i++) {
+				int c = icon[(j * 32 / n) * 32 + (i * 32 / n)];
+				if ((c >>> 24) < 40) {
+					continue;
+				}
+				int x0 = x + Math.round(i * size / (float) n), x1 = x + Math.round((i + 1) * size / (float) n);
+				g.fill(x0, y0, x1, y1, Neon.mulA(c | 0xFF000000, 1f));
+			}
 		}
 	}
 

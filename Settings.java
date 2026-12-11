@@ -112,6 +112,15 @@ final class Settings {
 	static int bolts = 16;
 	// шляпы и обводка
 	static boolean hats = true;
+	static boolean knifeOn = false;
+	static boolean knifeHands = true;
+	static int knifeSel = 6;
+	static final String[] SWORD_IDS = {"wooden", "stone", "copper", "iron", "golden", "diamond", "netherite"};
+	static final String[] SWORD_NAMES = {"Деревянный меч", "Каменный меч", "Медный меч", "Железный меч", "Золотой меч", "Алмазный меч", "Незеритовый меч"};
+	/** Какой нож стоит на каком мече (пусто = обычный меч). */
+	static final String[] knifeMap = {"", "", "", "", "", "", ""};
+	static float knifeSize = 1.0f;
+	static final float[] KNIFE_SIZES = {0.6f, 0.8f, 1.0f, 1.25f, 1.5f, 2.0f};
 	static boolean arrowShahed = true;
 	static boolean arrowLanding = false;
 	static float arrowDelay = 1.5f;
@@ -255,6 +264,13 @@ final class Settings {
 		darkness = flt(p, "darkness", darkness);
 		bolts = (int) flt(p, "bolts", bolts);
 		hats = bool(p, "hats", hats);
+		knifeOn = bool(p, "knifeOn", knifeOn);
+		knifeHands = bool(p, "knifeHands", knifeHands);
+		knifeSel = Math.max(0, Math.min(SWORD_IDS.length - 1, (int) flt(p, "knifeSel", knifeSel)));
+		for (int i = 0; i < SWORD_IDS.length; i++) {
+			knifeMap[i] = p.getProperty("knife_" + SWORD_IDS[i], "");
+		}
+		knifeSize = flt(p, "knifeSize", knifeSize);
 		arrowShahed = bool(p, "arrowShahed", arrowShahed);
 		arrowLanding = bool(p, "arrowLanding", arrowLanding);
 		arrowDelay = flt(p, "arrowDelay", arrowDelay);
@@ -316,6 +332,13 @@ final class Settings {
 		p.setProperty("darkness", String.valueOf(darkness));
 		p.setProperty("bolts", String.valueOf(bolts));
 		p.setProperty("hats", String.valueOf(hats));
+		p.setProperty("knifeOn", String.valueOf(knifeOn));
+		p.setProperty("knifeHands", String.valueOf(knifeHands));
+		p.setProperty("knifeSel", String.valueOf(knifeSel));
+		for (int i = 0; i < SWORD_IDS.length; i++) {
+			p.setProperty("knife_" + SWORD_IDS[i], knifeMap[i]);
+		}
+		p.setProperty("knifeSize", String.valueOf(knifeSize));
 		p.setProperty("arrowShahed", String.valueOf(arrowShahed));
 		p.setProperty("arrowLanding", String.valueOf(arrowLanding));
 		p.setProperty("arrowDelay", String.valueOf(arrowDelay));

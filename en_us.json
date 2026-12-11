@@ -17,5 +17,13 @@
  "subtitles.blackholedeath.burn_shatter": "Burn shatter",
  "subtitles.blackholedeath.fire_loop": "Fire loop",
  "subtitles.blackholedeath.whoosh": "Whoosh",
- "subtitles.blackholedeath.debris_rain": "Debris rain"
+ "subtitles.blackholedeath.debris_rain": "Debris rain",
+ "key.blackholedeath.knife_wooden": "Knife switch: wooden (do not bind)",
+ "key.blackholedeath.knife_stone": "Knife switch: stone (do not bind)",
+ "key.blackholedeath.knife_copper": "Knife switch: copper (do not bind)",
+ "key.blackholedeath.knife_iron": "Knife switch: iron (do not bind)",
+ "key.blackholedeath.knife_golden": "Knife switch: golden (do not bind)",
+ "key.blackholedeath.knife_diamond": "Knife switch: diamond (do not bind)",
+ "key.blackholedeath.knife_netherite": "Knife switch: netherite (do not bind)",
+ "key.blackholedeath.inspect": "Inspect knife"
 }

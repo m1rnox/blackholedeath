@@ -17,5 +17,13 @@
  "subtitles.blackholedeath.burn_shatter": "Burn shatter",
  "subtitles.blackholedeath.fire_loop": "Fire loop",
  "subtitles.blackholedeath.whoosh": "Whoosh",
- "subtitles.blackholedeath.debris_rain": "Debris rain"
+ "subtitles.blackholedeath.debris_rain": "Debris rain",
+ "key.blackholedeath.knife_wooden": "Переключатель ножа для деревянного меча (не назначать)",
+ "key.blackholedeath.knife_stone": "Переключатель ножа для каменного меча (не назначать)",
+ "key.blackholedeath.knife_copper": "Переключатель ножа для медного меча (не назначать)",
+ "key.blackholedeath.knife_iron": "Переключатель ножа для железного меча (не назначать)",
+ "key.blackholedeath.knife_golden": "Переключатель ножа для золотого меча (не назначать)",
+ "key.blackholedeath.knife_diamond": "Переключатель ножа для алмазного меча (не назначать)",
+ "key.blackholedeath.knife_netherite": "Переключатель ножа для незеритового меча (не назначать)",
+ "key.blackholedeath.inspect": "Осмотр ножа (анимация)"
 }
