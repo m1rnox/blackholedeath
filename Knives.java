@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.zip.Inflater;
 
 import net.minecraft.client.Minecraft;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 
 /**
@@ -157,23 +158,42 @@ final class Knives {
 		}
 	}
 
+	private static net.minecraft.world.item.Item[] swordItems;
+
 	/** Номер вида меча в руке (по Settings.SWORD_IDS) или -1. */
 	private static int heldSword(Minecraft mc) {
 		var s = mc.player.getMainHandItem();
 		if (s == null) {
 			return -1;
 		}
-		try {
-			String d = s.getDescriptionId();
-			for (int i = 0; i < Settings.SWORD_IDS.length; i++) {
-				if (d.endsWith("." + Settings.SWORD_IDS[i] + "_sword")) {
-					return i;
-				}
+		if (swordItems == null) {
+			swordItems = new net.minecraft.world.item.Item[] {Items.WOODEN_SWORD, Items.STONE_SWORD, Items.COPPER_SWORD,
+					Items.IRON_SWORD, Items.GOLDEN_SWORD, Items.DIAMOND_SWORD, Items.NETHERITE_SWORD};
+		}
+		for (int i = 0; i < swordItems.length; i++) {
+			if (s.is(swordItems[i])) {
+				return i;
 			}
-		} catch (Throwable t) {
-			// не меч
 		}
 		return -1;
+	}
+
+	private static java.lang.reflect.Method attackAnimM;
+	private static boolean attackAnimTried;
+
+	private static float attackAnim(Minecraft mc, float a) {
+		try {
+			if (!attackAnimTried) {
+				attackAnimTried = true;
+				attackAnimM = mc.player.getClass().getMethod("getAttackAnim", float.class);
+			}
+			if (attackAnimM != null) {
+				return (Float) attackAnimM.invoke(mc.player, a);
+			}
+		} catch (Throwable ignored) {
+			attackAnimM = null;
+		}
+		return 0f;
 	}
 
 	private static float lerpAngle(float a, float b, float t) {
@@ -201,11 +221,7 @@ final class Knives {
 		float roll = insp ? (float) (Math.PI * 2.0 * 1.5 * Gfx.smooth(it)) : 0f;
 		float a = Tracker.alpha(now);
 		float swing = 0f;
-		try {
-			swing = mc.player.getAttackAnim(a);
-		} catch (Throwable ignored) {
-			// без анимации удара
-		}
+		swing = attackAnim(mc, a);
 		float sw = (float) Math.sin(Math.min(1f, swing) * Math.PI);
 		float s = Settings.knifeSize;
 		Tracker.Snap p = Tracker.PLAYER;
