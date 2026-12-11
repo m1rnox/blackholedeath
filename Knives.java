@@ -59,7 +59,8 @@ final class Knives {
 		Mesh[] meshes;
 		Anim[] anims;
 		float[] align = new float[9], cen = new float[3], delta = new float[3];
-		int root = -1, camera = -1, rh = -1, rhp = -1, lh = -1, lhp = -1;
+		int root = -1, camera = -1, rh = -1, rhp = -1, lh = -1, lhp = -1, kar = -1, gripBone = -2;
+		float[] grip;
 		int[] roots = new int[0];
 	}
 
@@ -192,6 +193,9 @@ final class Knives {
 				default -> { }
 			}
 		}
+		if (m.rh >= 0) {
+			m.kar = m.bones[m.rh].parent;
+		}
 		for (int i = 0; i < 9; i++) {
 			m.align[i] = b.getFloat();
 		}
@@ -231,7 +235,8 @@ final class Knives {
 			Anim a = new Anim();
 			a.name = readStr(b);
 			a.len = b.getFloat();
-			a.loop = b.get() != 0;
+			b.get();
+			a.loop = a.name.equals("static_idle");
 			a.nf = b.getInt();
 			int nt = b.getShort() & 0xFFFF;
 			a.tracks = new Track[nb];
@@ -403,8 +408,12 @@ final class Knives {
 			Mesh me = b.mesh;
 			g.meshShaded(me.pos, me.nor, cols[me.ci], me.idx, me.tris, 0.58f, 0.5f);
 		}
-		if (arms && (bi == m.rh || bi == m.lh)) {
-			arm(g, m, bi == m.rh ? m.rhp : m.lhp, b);
+		// правая рука держит рукоять (хват считается по самому ножу), левая видна только при осмотре
+		if (arms && bi == gripBoneOf(m)) {
+			gripArm(g, m);
+		}
+		if (arms && bi == m.lhp && an != null && an.name.startsWith("inspect")) {
+			arm(g, 1);
 		}
 		for (int k : b.kids) {
 			drawBone(g, m, cols, k, an, t, arms);
@@ -412,6 +421,7 @@ final class Knives {
 		g.pop();
 	}
 
+	private static float rootScale = 0.05f;
 	private static final int[][] FACES = {{0, 1, 3, 2}, {4, 6, 7, 5}, {0, 4, 5, 1}, {2, 3, 7, 6}, {0, 2, 6, 4}, {1, 5, 7, 3}};
 	private static final float[] FSH = {0.78f, 0.95f, 0.86f, 1.0f, 0.70f, 0.82f};
 
@@ -420,53 +430,266 @@ final class Knives {
 		return 0xFF000000 | (r << 16) | (gr << 8) | bl;
 	}
 
-	/** Рука как у Стива: отрезок 4x4 пикселя от плеча (кость руки) к месту хвата. */
-	private static void arm(Gfx g, Model m, int posBone, Bone hand) {
-		if (posBone < 0) {
+	private static float rnd(int a, int b, int c) {
+		int h = a * 73856093 ^ b * 19349663 ^ c * 83492791;
+		h ^= h >>> 13;
+		h *= 0x5bd1e995;
+		h ^= h >>> 15;
+		return (h & 0xFFFF) / 65535f;
+	}
+
+	private static org.joml.Matrix4f rootM;
+	private static final org.joml.Vector3f TV = new org.joml.Vector3f();
+
+	private static final float[] GP = new float[3];
+
+	/**
+	 * Точка хвата в системе модели: центр рукояти. Лезвие плоское и тонкое, рукоять толще,
+	 * поэтому по профилю сечения вдоль длины ножа находим толстый конец и берём его середину.
+	 */
+	private static void gripPoint(Model m, float[] out) {
+		if (m.grip != null) {
+			System.arraycopy(m.grip, 0, out, 0, 3);
 			return;
 		}
-		Bone h = m.bones[posBone];
-		float ux = h.px - hand.px, uy = h.py - hand.py, uz = h.pz - hand.pz;
-		float len = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
-		if (len < 1e-3f) {
+		float[] p = m.align;
+		final int nb = 24;
+		float zmn = Float.MAX_VALUE, zmx = -Float.MAX_VALUE;
+		for (Mesh me : m.meshes) {
+			for (int i = 0; i + 2 < me.pos.length; i += 3) {
+				float z = p[6] * me.pos[i] + p[7] * me.pos[i + 1] + p[8] * me.pos[i + 2];
+				zmn = Math.min(zmn, z);
+				zmx = Math.max(zmx, z);
+			}
+		}
+		float[] x0 = new float[nb], x1 = new float[nb], y0 = new float[nb], y1 = new float[nb];
+		java.util.Arrays.fill(x0, Float.MAX_VALUE);
+		java.util.Arrays.fill(y0, Float.MAX_VALUE);
+		java.util.Arrays.fill(x1, -Float.MAX_VALUE);
+		java.util.Arrays.fill(y1, -Float.MAX_VALUE);
+		float len = Math.max(1e-3f, zmx - zmn);
+		for (Mesh me : m.meshes) {
+			for (int i = 0; i + 2 < me.pos.length; i += 3) {
+				float vx = me.pos[i], vy = me.pos[i + 1], vz = me.pos[i + 2];
+				float z = p[6] * vx + p[7] * vy + p[8] * vz;
+				int b = Math.min(nb - 1, (int) ((z - zmn) / len * nb));
+				float x = p[0] * vx + p[1] * vy + p[2] * vz, y = p[3] * vx + p[4] * vy + p[5] * vz;
+				x0[b] = Math.min(x0[b], x);
+				x1[b] = Math.max(x1[b], x);
+				y0[b] = Math.min(y0[b], y);
+				y1[b] = Math.max(y1[b], y);
+			}
+		}
+		float[] area = new float[nb];
+		float mx = 0f;
+		for (int b = 0; b < nb; b++) {
+			if (x1[b] >= x0[b]) {
+				area[b] = (x1[b] - x0[b] + 0.05f) * (y1[b] - y0[b] + 0.05f);
+				mx = Math.max(mx, area[b]);
+			}
+		}
+		float sz = 0f, sw = 0f, cx = 0f, cy = 0f;
+		for (int b = 0; b < nb; b++) {
+			if (area[b] >= mx * 0.55f) {
+				sz += (b + 0.5f) * area[b];
+				sw += area[b];
+				cx += (x0[b] + x1[b]) * 0.5f * area[b];
+				cy += (y0[b] + y1[b]) * 0.5f * area[b];
+			}
+		}
+		float zc, xc, yc;
+		if (sw <= 0f) {
+			zc = zmn + len * 0.2f;
+			xc = m.cen[0];
+			yc = m.cen[1];
+		} else {
+			zc = zmn + len * (sz / sw) / nb;
+			xc = cx / sw;
+			yc = cy / sw;
+		}
+		float[] g = new float[3];
+		// обратно из системы выравнивания в систему модели (P ортонормирована)
+		for (int i = 0; i < 3; i++) {
+			g[i] = p[i] * xc + p[3 + i] * yc + p[6 + i] * zc;
+		}
+		m.grip = g;
+		System.arraycopy(g, 0, out, 0, 3);
+	}
+
+	/** Кость с мешем, ближайшая к точке хвата: рука привязывается к ней и двигается вместе с ножом. */
+	private static int gripBoneOf(Model m) {
+		if (m.gripBone != -2) {
+			return m.gripBone;
+		}
+		float[] gp = new float[3];
+		gripPoint(m, gp);
+		float best = Float.MAX_VALUE;
+		int bb = -1;
+		for (Mesh me : m.meshes) {
+			for (int i = 0; i + 2 < me.pos.length; i += 3) {
+				float dx = me.pos[i] - gp[0], dy = me.pos[i + 1] - gp[1], dz = me.pos[i + 2] - gp[2];
+				float d = dx * dx + dy * dy + dz * dz;
+				if (d < best) {
+					best = d;
+					bb = me.bone;
+				}
+			}
+		}
+		m.gripBone = bb;
+		return bb;
+	}
+	private static final int ARM_PX = 20;
+	private static final float ARM_DX = Float.parseFloat(System.getProperty("bhd.dx", "0.30")), ARM_DY = Float.parseFloat(System.getProperty("bhd.dy", "0.80")), ARM_DZ = Float.parseFloat(System.getProperty("bhd.dz", "0.50"));
+	private static final float FIST_PX = 1.5f;
+
+	/**
+	 * Правая рука: кулак на рукояти ножа (точка хвата берётся из выравнивания модели, она на 20% длины от рукояти),
+	 * рука идёт от кулака к плечу снизу-справа. Длина 13 пикселей, толщина 4, как у Стива.
+	 */
+	private static void gripArm(Gfx g, Model m) {
+		if (rootM == null) {
 			return;
 		}
-		ux /= len;
-		uy /= len;
-		uz /= len;
-		// любой перпендикуляр
-		float vx = uy * 1f - uz * 0f, vy = uz * 0f - ux * 1f, vz = 0f;   // u x (0,0,1)
-		float vl = (float) Math.sqrt(vx * vx + vy * vy + vz * vz);
-		if (vl < 1e-3f) {
+		gripPoint(m, GP);
+		TV.set(GP[0], GP[1], GP[2]);
+		g.m.transformPosition(TV);
+		float gx = TV.x, gy = TV.y, gz = TV.z;
+		// направление руки: вниз, назад к игроку и немного вправо (в системе игрока: +Z вперёд, -X вправо)
+		TV.set(0f, 0f, 0f);
+		rootM.transformPosition(TV);
+		float ex = TV.x, ey = TV.y, ez = TV.z;
+		TV.set(-ARM_DX, -ARM_DY, -ARM_DZ);
+		rootM.transformPosition(TV);
+		float dx = TV.x - ex, dy = TV.y - ey, dz = TV.z - ez;
+		float dl = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+		if (dl < 1e-4f) {
+			return;
+		}
+		dx /= dl;
+		dy /= dl;
+		dz /= dl;
+		float cell = rootScale;
+		float vx = dy, vy = -dx, vz = 0f;
+		float vl = (float) Math.sqrt(vx * vx + vy * vy);
+		if (vl < 1e-4f) {
 			vx = 0f;
-			vy = uz;
-			vz = -uy;
-			vl = (float) Math.sqrt(vx * vx + vy * vy + vz * vz);
+			vy = dz;
+			vz = -dy;
+			vl = (float) Math.sqrt(vy * vy + vz * vz);
 		}
 		vx /= vl;
 		vy /= vl;
 		vz /= vl;
-		float wx = uy * vz - uz * vy, wy = uz * vx - ux * vz, wz = ux * vy - uy * vx;
-		int sleeve = 0xFF00A8A8, skin = 0xFFC48A66;
-		float[][] cs = new float[8][];
-		for (int seg = 0; seg < 2; seg++) {
-			float t0 = seg == 0 ? 0f : 0.34f, t1 = seg == 0 ? 0.34f : 1f;
-			int col = seg == 0 ? sleeve : skin;
-			int n = 0;
-			for (int ti = 0; ti < 2; ti++) {
-				float t = ti == 0 ? t0 : t1;
-				for (int sv = -1; sv <= 1; sv += 2) {
-					for (int sw = -1; sw <= 1; sw += 2) {
-						cs[n++] = new float[] {
-								hand.px + ux * len * t + vx * 2f * sv + wx * 2f * sw,
-								hand.py + uy * len * t + vy * 2f * sv + wy * 2f * sw,
-								hand.pz + uz * len * t + vz * 2f * sv + wz * 2f * sw};
+		float wx = dy * vz - dz * vy, wy = dz * vx - dx * vz, wz = dx * vy - dy * vx;
+		float step = cell / 4f;
+		int segs = ARM_PX * 4, skinCells = SKIN_PX * 4;
+		float ox = gx - dx * rootScale * FIST_PX, oy = gy - dy * rootScale * FIST_PX, oz = gz - dz * rootScale * FIST_PX;
+		g.push();
+		g.m.identity();
+		float[][] q = new float[4][3];
+		for (int s = 0; s < segs; s++) {
+			int base = s >= skinCells ? 0xFF00AAAA : 0xFFC6916B;
+			float t0 = s * step, t1 = t0 + step;
+			for (int sd = 0; sd < 4; sd++) {
+				for (int ci = 0; ci < 4; ci++) {
+					float a0 = (-2f + ci) * step * 4f / 4f * 1f, a1 = a0 + step;
+					a0 = (-2f + ci) * cell;
+					a1 = a0 + cell;
+					for (int k = 0; k < 4; k++) {
+						float tt = (k == 0 || k == 3) ? t0 : t1;
+						float aa = (k == 0 || k == 1) ? a0 : a1;
+						float tv, tw;
+						switch (sd) {
+							case 0 -> { tv = aa; tw = 2f * cell; }
+							case 1 -> { tv = 2f * cell; tw = -aa; }
+							case 2 -> { tv = -aa; tw = -2f * cell; }
+							default -> { tv = -2f * cell; tw = aa; }
+						}
+						q[k][0] = ox + dx * tt + vx * tv + wx * tw;
+						q[k][1] = oy + dy * tt + vy * tv + wy * tw;
+						q[k][2] = oz + dz * tt + vz * tv + wz * tw;
 					}
+					float sh = (sd == 0 ? 1.0f : sd == 1 ? 0.84f : sd == 2 ? 0.68f : 0.92f) * (0.92f + 0.16f * rnd(s, sd * 4 + ci, 5));
+					int col = shade(base, sh);
+					g.quad(q[0], q[1], q[2], q[3], col, col, col, col);
 				}
 			}
-			for (int f = 0; f < 6; f++) {
-				int c = shade(col, FSH[f]);
-				g.quad(cs[FACES[f][0]], cs[FACES[f][1]], cs[FACES[f][2]], cs[FACES[f][3]], c, c, c, c);
+		}
+		for (int i = 0; i < 4; i++) {
+			for (int j = 0; j < 4; j++) {
+				float a0 = (-2f + i) * cell, b0 = (-2f + j) * cell;
+				for (int k = 0; k < 4; k++) {
+					float aa = (k == 0 || k == 3) ? a0 : a0 + cell, bb = (k < 2) ? b0 : b0 + cell;
+					q[k][0] = ox + vx * aa + wx * bb;
+					q[k][1] = oy + vy * aa + wy * bb;
+					q[k][2] = oz + vz * aa + wz * bb;
+				}
+				int col = shade(0xFFC6916B, 0.7f + 0.15f * rnd(i, j, 3));
+				g.quad(q[0], q[1], q[2], q[3], col, col, col, col);
+			}
+		}
+		g.pop();
+	}
+
+	/**
+	 * Рука как у Стива: ящик 4x4 пикселя модели, длинная ось Y кости руки (её длину задаёт анимация),
+	 * пиксельная текстура (клетки 1/4 пикселя с лёгким шумом): кожа у кисти и рукав дальше.
+	 * Рисуется в системе кости righthand_pos / lefthand_pos, поэтому следует за анимацией ножа.
+	 */
+	private static final int SKIN_PX = 4;
+	private static final float ARM_Y0 = Float.parseFloat(System.getProperty("bhd.y0", "8"));
+	private static final float ARM_Y1 = Float.parseFloat(System.getProperty("bhd.y1", "16"));
+	private static final boolean ARM_FLIP = Boolean.getBoolean("bhd.flip");
+
+	private static void arm(Gfx g, int side) {
+		int n = Math.round((ARM_Y1 - ARM_Y0) * 4f);
+		float cell = 0.25f;
+		float[][] c = new float[4][3];
+		for (int s = 0; s < n; s++) {
+			float y0 = ARM_Y0 + s * cell, y1 = y0 + cell;
+			// s растёт от дальнего конца к кисти (кисть у ARM_Y1, либо у ARM_Y0 при ARM_FLIP)
+			int fromHand = ARM_FLIP ? s : n - 1 - s;
+			boolean sleeve = fromHand >= SKIN_PX * 4;
+			int base = sleeve ? 0xFF00AAAA : 0xFFC6916B;
+			for (int sd = 0; sd < 4; sd++) {
+				for (int ci = 0; ci < 4; ci++) {
+					float a0 = -2f + ci, a1 = a0 + 1f;
+					for (int k = 0; k < 4; k++) {
+						float yy = (k == 0 || k == 3) ? y0 : y1;
+						float aa = (k == 0 || k == 1) ? a0 : a1;
+						float px, pz;
+						switch (sd) {
+							case 0 -> { px = aa; pz = 2f; }
+							case 1 -> { px = 2f; pz = -aa; }
+							case 2 -> { px = -aa; pz = -2f; }
+							default -> { px = -2f; pz = aa; }
+						}
+						c[k][0] = px;
+						c[k][1] = yy;
+						c[k][2] = pz;
+					}
+					float sh = (sd == 0 ? 1.0f : sd == 1 ? 0.84f : sd == 2 ? 0.68f : 0.92f) * (0.92f + 0.16f * rnd(s, sd * 4 + ci, 7 + side));
+					int col = shade(base, sh);
+					g.quad(c[0], c[1], c[2], c[3], col, col, col, col);
+				}
+			}
+		}
+		// торцы
+		for (int e = 0; e < 2; e++) {
+			float yy = e == 0 ? ARM_Y0 : ARM_Y1;
+			boolean handEnd = (e == 1) != ARM_FLIP;
+			int base = handEnd ? 0xFFC6916B : 0xFF00AAAA;
+			for (int i = 0; i < 4; i++) {
+				for (int j = 0; j < 4; j++) {
+					float a0 = -2f + i, b0 = -2f + j;
+					for (int k = 0; k < 4; k++) {
+						c[k][0] = (k == 0 || k == 3) ? a0 : a0 + 1f;
+						c[k][1] = yy;
+						c[k][2] = (k < 2) ? b0 : b0 + 1f;
+					}
+					int col = shade(base, 0.7f + 0.15f * rnd(i, j, 3 + e));
+					g.quad(c[0], c[1], c[2], c[3], col, col, col, col);
+				}
 			}
 		}
 	}
@@ -593,7 +816,12 @@ final class Knives {
 			g.rotY(-(float) Math.toRadians(yaw));
 			g.rotX((float) Math.toRadians(pitch));
 			g.translate(0f, 0.05f, 0.1f);
+			if (rootM == null) {
+				rootM = new org.joml.Matrix4f();
+			}
+			rootM.set(g.m);
 			float k = size * 0.9f / 16f;
+			rootScale = k;
 			g.scale(k, k, -k);
 			if (m.camera >= 0) {
 				Bone c = m.bones[m.camera];
