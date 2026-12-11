@@ -479,6 +479,88 @@ final class Gfx {
 				color, color, color, color);
 	}
 
+	/**
+	 * Цельная плоская линия по земле (плоскость XZ) с общими вершинами и мягкими краями: без щелей и наложений в изломах.
+	 * xz - пары координат, n - число точек. Центр линии цвета (rgb, aCenter), края (rgb, aEdge).
+	 */
+	void groundPoly(float[] xz, int n, boolean closed, float hw, int rgb, int aCenter, int aEdge) {
+		if (n < 2) {
+			return;
+		}
+		float[] lx = new float[n], lz = new float[n], rx = new float[n], rz = new float[n];
+		for (int i = 0; i < n; i++) {
+			int ip = closed ? (i + n - 1) % n : Math.max(0, i - 1);
+			int in = closed ? (i + 1) % n : Math.min(n - 1, i + 1);
+			float d0x = xz[i * 2] - xz[ip * 2], d0z = xz[i * 2 + 1] - xz[ip * 2 + 1];
+			float d1x = xz[in * 2] - xz[i * 2], d1z = xz[in * 2 + 1] - xz[i * 2 + 1];
+			float l0 = (float) Math.sqrt(d0x * d0x + d0z * d0z), l1 = (float) Math.sqrt(d1x * d1x + d1z * d1z);
+			float n0x = l0 > 1e-7f ? -d0z / l0 : 0f, n0z = l0 > 1e-7f ? d0x / l0 : 0f;
+			float n1x = l1 > 1e-7f ? -d1z / l1 : n0x, n1z = l1 > 1e-7f ? d1x / l1 : n0z;
+			if (l0 <= 1e-7f) {
+				n0x = n1x;
+				n0z = n1z;
+			}
+			float mx = n0x + n1x, mz = n0z + n1z;
+			float ml = (float) Math.sqrt(mx * mx + mz * mz);
+			if (ml < 1e-5f) {
+				mx = n1x;
+				mz = n1z;
+				ml = 1f;
+			}
+			mx /= ml;
+			mz /= ml;
+			float dot = mx * n1x + mz * n1z;
+			float sc = 1f / Math.max(0.45f, dot);
+			lx[i] = xz[i * 2] + mx * hw * sc;
+			lz[i] = xz[i * 2 + 1] + mz * hw * sc;
+			rx[i] = xz[i * 2] - mx * hw * sc;
+			rz[i] = xz[i * 2 + 1] - mz * hw * sc;
+		}
+		int cc = argb(aCenter, rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255), ce = argb(aEdge, rgb >> 16 & 255, rgb >> 8 & 255, rgb & 255);
+		int segs = closed ? n : n - 1;
+		for (int i = 0; i < segs; i++) {
+			int j = (i + 1) % n;
+			quad(p(lx[i], 0, lz[i]), p(xz[i * 2], 0, xz[i * 2 + 1]), p(xz[j * 2], 0, xz[j * 2 + 1]), p(lx[j], 0, lz[j]), ce, cc, cc, ce);
+			quad(p(xz[i * 2], 0, xz[i * 2 + 1]), p(rx[i], 0, rz[i]), p(rx[j], 0, rz[j]), p(xz[j * 2], 0, xz[j * 2 + 1]), cc, ce, ce, cc);
+		}
+	}
+
+	/**
+	 * Цельная лента, повернутая к камере, с общими вершинами и мягкими краями (для лент неба, хвостов метеоритов).
+	 * pts - точки (x,y,z), hw - полуширина в каждой точке, a - альфа центра в каждой точке.
+	 */
+	void softRibbon(float[][] pts, int n, float[] hw, float[] a, int rgb, float[] cam) {
+		if (n < 2) {
+			return;
+		}
+		float[][] L = new float[n][], R = new float[n][];
+		for (int i = 0; i < n; i++) {
+			float[] p0 = pts[Math.max(0, i - 1)], p1 = pts[Math.min(n - 1, i + 1)], c = pts[i];
+			float dx = p1[0] - p0[0], dy = p1[1] - p0[1], dz = p1[2] - p0[2];
+			float tx = cam[0] - c[0], ty = cam[1] - c[1], tz = cam[2] - c[2];
+			float sx = dy * tz - dz * ty, sy = dz * tx - dx * tz, sz = dx * ty - dy * tx;
+			float sl = (float) Math.sqrt(sx * sx + sy * sy + sz * sz);
+			if (sl < 1e-6f) {
+				sx = 0f;
+				sy = 1f;
+				sz = 0f;
+				sl = 1f;
+			}
+			sx = sx / sl * hw[i];
+			sy = sy / sl * hw[i];
+			sz = sz / sl * hw[i];
+			L[i] = new float[] {c[0] + sx, c[1] + sy, c[2] + sz};
+			R[i] = new float[] {c[0] - sx, c[1] - sy, c[2] - sz};
+		}
+		int r = rgb >> 16 & 255, g2 = rgb >> 8 & 255, b2 = rgb & 255;
+		for (int i = 0; i < n - 1; i++) {
+			int ca = argb(Math.max(0, Math.min(255, Math.round(a[i]))), r, g2, b2), cb = argb(Math.max(0, Math.min(255, Math.round(a[i + 1]))), r, g2, b2);
+			int ea = argb(0, r, g2, b2);
+			quad(p(L[i][0], L[i][1], L[i][2]), p(pts[i][0], pts[i][1], pts[i][2]), p(pts[i + 1][0], pts[i + 1][1], pts[i + 1][2]), p(L[i + 1][0], L[i + 1][1], L[i + 1][2]), ea, ca, cb, ea);
+			quad(p(pts[i][0], pts[i][1], pts[i][2]), p(R[i][0], R[i][1], R[i][2]), p(R[i + 1][0], R[i + 1][1], R[i + 1][2]), p(pts[i + 1][0], pts[i + 1][1], pts[i + 1][2]), ca, ea, ea, cb);
+		}
+	}
+
 	/** Плоское кольцо в плоскости XZ с градиентом цвета от внутреннего края к внешнему. */
 	void flatRing(float r0, float r1, int segments, int cIn, int cOut) {
 		segments = q(segments);

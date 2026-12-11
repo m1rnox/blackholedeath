@@ -89,21 +89,22 @@ final class JumpFx {
 			g.push();
 			g.world(r.x, r.y, r.z);
 			// мягкая подсветка земли
-			g.flatRing(0f, R * 1.02f, 48, Gfx.argb(Math.round(18 * alpha), rgb[0], rgb[1], rgb[2]),
+			g.flatRing(0f, R * 1.02f, 96, Gfx.argb(Math.round(18 * alpha), rgb[0], rgb[1], rgb[2]),
 					Gfx.argb(Math.round(70 * alpha), rgb[0], rgb[1], rgb[2]));
 			List<float[]> lines = shape(r.shape);
+			int col = (rgb[0] << 16) | (rgb[1] << 8) | rgb[2];
 			for (float[] line : lines) {
 				boolean closed = line[0] > 0.5f;
 				int n = (line.length - 1) / 2;
-				for (int i = 0; i < n - 1 + (closed ? 1 : 0); i++) {
-					int j = (i + 1) % n;
+				float[] xz = new float[n * 2];
+				for (int i = 0; i < n; i++) {
 					float x0 = line[1 + i * 2], z0 = line[2 + i * 2];
-					float x1 = line[1 + j * 2], z1 = line[2 + j * 2];
-					float ax = (x0 * cs - z0 * sn) * R, az = (x0 * sn + z0 * cs) * R;
-					float bx = (x1 * cs - z1 * sn) * R, bz = (x1 * sn + z1 * cs) * R;
-					g.groundStroke(ax, az, bx, bz, hw * 2.4f, Gfx.argb(Math.round(34 * alpha), rgb[0], rgb[1], rgb[2]));
-					g.groundStroke(ax, az, bx, bz, hw, Gfx.argb(Math.round(225 * alpha), rgb[0], rgb[1], rgb[2]));
+					xz[i * 2] = (x0 * cs - z0 * sn) * R;
+					xz[i * 2 + 1] = (x0 * sn + z0 * cs) * R;
 				}
+				// мягкое свечение и плотная сердцевина: цельная линия без щелей
+				g.groundPoly(xz, n, closed, hw * 2.8f, col, Math.round(46 * alpha), 0);
+				g.groundPoly(xz, n, closed, hw, col, Math.round(235 * alpha), Math.round(120 * alpha));
 			}
 			g.pop();
 		}
