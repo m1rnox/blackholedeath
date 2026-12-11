@@ -61,6 +61,11 @@ final class Knives {
 		float[] align = new float[9], cen = new float[3], delta = new float[3];
 		int root = -1, camera = -1, rh = -1, rhp = -1, lh = -1, lhp = -1, kar = -1, gripBone = -2;
 		float[] grip, idleGrip, handLocal;
+		float bladeSign = 1f;
+		float knifeLen = 1f;
+		float[] handDelta;
+		int kal = -1;
+		org.joml.Matrix4f corr;
 		int[] roots = new int[0];
 	}
 
@@ -195,6 +200,14 @@ final class Knives {
 		}
 		if (m.rh >= 0) {
 			m.kar = m.bones[m.rh].parent;
+		}
+		if (m.lh >= 0 && m.bones[m.lh].parent != m.kar) {
+			int cand = m.bones[m.lh].parent;
+			boolean anc = false;
+			for (int i = m.kar; i >= 0; i = m.bones[i].parent) {
+				anc |= i == cand;
+			}
+			m.kal = anc ? -1 : cand;
 		}
 		for (int i = 0; i < 9; i++) {
 			m.align[i] = b.getFloat();
@@ -533,6 +546,131 @@ final class Knives {
 		return HW;
 	}
 
+	private static org.joml.Matrix4f chainMatrix(Gfx g, Model m, int bone, Anim a, float t) {
+		g.push();
+		g.m.identity();
+		for (int bi : chainTo(m, bone)) {
+			boneTransform(g, m.bones[bi], bi, a, t);
+		}
+		org.joml.Matrix4f r = new org.joml.Matrix4f(g.m);
+		g.pop();
+		return r;
+	}
+
+	private static float[] dir(org.joml.Matrix4f mx, float[] v) {
+		TV.set(0f, 0f, 0f);
+		mx.transformPosition(TV);
+		float ox = TV.x, oy = TV.y, oz = TV.z;
+		TV.set(v[0], v[1], v[2]);
+		mx.transformPosition(TV);
+		float dx = TV.x - ox, dy = TV.y - oy, dz = TV.z - oz;
+		float l = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+		return new float[] {dx / l, dy / l, dz / l};
+	}
+
+	private static float[] cross(float[] a, float[] b) {
+		return new float[] {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+	}
+
+	private static float[] norm(float[] a) {
+		float l = (float) Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
+		return new float[] {a[0] / l, a[1] / l, a[2] / l};
+	}
+
+	/**
+	 * Сдвиг модели, чтобы кулак у всех ножей стоял в одном месте (у карамбита и тычкового ножа рука далеко и всё мелкое).
+	 * Эталон: положение кулака у большинства ножей (в системе игрока x влево, y вверх, z вперёд, в пикселях модели).
+	 */
+	private static float[] handDelta(Gfx g, Model m) {
+		if (m.handDelta != null) {
+			return m.handDelta;
+		}
+		float[] d = new float[3];
+		if (m.rhp >= 0 && m.camera >= 0) {
+			org.joml.Matrix4f mn = chainMatrix(g, m, m.rhp, anim(m, "static_idle"), 0f);
+			TV.set(0f, ARM_Y1, 0f);
+			mn.transformPosition(TV);
+			Bone c = m.bones[m.camera];
+			float tx = TV.x - c.px, ty = TV.y - c.py, tz = TV.z - c.pz;
+			// эталон в системе модели: z наоборот
+			float dx = REF_X - tx, dy = REF_Y - ty, dz = -REF_Z - tz;
+			if (Math.sqrt(dx * dx + dy * dy + dz * dz) > 2.5) {
+				d[0] = dx;
+				d[1] = dy;
+				d[2] = dz;
+			}
+		}
+		m.handDelta = d;
+		return d;
+	}
+
+	static final float BFLY_DEEP = Float.parseFloat(System.getProperty("bhd.bd", "-3.0"));
+	static final float REF_LEN = 17f;
+	static final float KNIFE_SCALE = Float.parseFloat(System.getProperty("bhd.ks", "1.3"));
+	static final float REF_X = -8.4f, REF_Y = -4.4f, REF_Z = 13.3f;
+
+	/** Высота центра рукояти над осью руки (в единицах модели, вдоль руки). У верхней грани кулака ARM_Y1. */
+	static final float HOLD_Y = Float.parseFloat(System.getProperty("bhd.hy", "17.6"));
+	static final float HOLD_D = Float.parseFloat(System.getProperty("bhd.hd", "0.8")), HOLD_N = Float.parseFloat(System.getProperty("bhd.hn", "-0.9"));
+	static final float DIR_X = Float.parseFloat(System.getProperty("bhd.dirx", "0.70")), DIR_Y = Float.parseFloat(System.getProperty("bhd.diry", "0.20")), DIR_Z = Float.parseFloat(System.getProperty("bhd.dirz", "0.70"));
+	static final float TILT = Float.parseFloat(System.getProperty("bhd.tilt", "0"));
+
+	/**
+	 * Поправка положения ножа: рукоять ложится на верхнюю грань кулака, лезвие продолжает руку вверх,
+	 * плоская сторона ножа смотрит на игрока. Считается один раз по спокойной позе; двигается вместе с рукой.
+	 */
+	private static org.joml.Matrix4f corrOf(Gfx g, Model m) {
+		if (m.corr != null) {
+			return m.corr;
+		}
+		float[] gpRest = new float[3];
+		gripPoint(m, gpRest);
+		Anim idle = anim(m, "static_idle");
+		int gb = gripBoneOf(m);
+		if (m.rhp < 0 || m.kar < 0 || gb < 0) {
+			m.corr = new org.joml.Matrix4f();
+			return m.corr;
+		}
+		org.joml.Matrix4f mg = chainMatrix(g, m, gb, idle, 0f);
+		org.joml.Matrix4f mn = chainMatrix(g, m, m.rhp, idle, 0f);
+		org.joml.Matrix4f mk = chainMatrix(g, m, m.kar, idle, 0f);
+		float[] p = m.align;
+		float[] xr = {p[0], p[1], p[2]}, yr = {p[3], p[4], p[5]}, zr = {p[6], p[7], p[8]};
+		float det = p[0] * (p[4] * p[8] - p[5] * p[7]) - p[1] * (p[3] * p[8] - p[5] * p[6]) + p[2] * (p[3] * p[7] - p[4] * p[6]);
+		float bs = m.bladeSign;
+		float[] xp = dir(mg, xr), yp = dir(mg, yr), zp = dir(mg, zr);
+		zp = new float[] {zp[0] * bs, zp[1] * bs, zp[2] * bs};
+		float dsign = (det >= 0f ? 1f : -1f) * bs;
+		// цель: как в CS:GO: лезвие смотрит вперёд-влево и чуть вверх, плоская сторона обращена вверх к игроку
+		// (направления заданы в системе игрока: x влево, y вверх, z вперёд; в системе модели z наоборот)
+		float[] D = norm(new float[] {DIR_X, DIR_Y, -DIR_Z});
+		float[] Nc = {0f, 1.0f, 0.3f};
+		float dn = Nc[0] * D[0] + Nc[1] * D[1] + Nc[2] * D[2];
+		float[] N = norm(new float[] {Nc[0] - D[0] * dn, Nc[1] - D[1] * dn, Nc[2] - D[2] * dn});
+		float[] W = cross(D, N);
+		float[][] R = new float[3][3];
+		for (int rr = 0; rr < 3; rr++) {
+			for (int c = 0; c < 3; c++) {
+				R[rr][c] = N[rr] * xp[c] + dsign * W[rr] * yp[c] + D[rr] * zp[c];
+			}
+		}
+		// положение: центр рукояти над кулаком
+		TV.set(0f, HOLD_Y, 0f);
+		mn.transformPosition(TV);
+		float hd = HOLD_D + ("butterfly".equals(m.id) ? BFLY_DEEP : 0f);
+		float[] t = {TV.x + D[0] * hd + N[0] * HOLD_N, TV.y + D[1] * hd + N[1] * HOLD_N, TV.z + D[2] * hd + N[2] * HOLD_N};
+		TV.set(gpRest[0], gpRest[1], gpRest[2]);
+		mg.transformPosition(TV);
+		float[] gp = {TV.x, TV.y, TV.z};
+		org.joml.Matrix4f rot = new org.joml.Matrix4f(R[0][0], R[1][0], R[2][0], 0f, R[0][1], R[1][1], R[2][1], 0f, R[0][2], R[1][2], R[2][2], 0f, 0f, 0f, 0f, 1f);
+		// маленькие ножи (карамбит, коготь, тычковый) укрупняем до обычного размера
+		float sc = KNIFE_SCALE * Math.max(1f, Math.min(1.9f, REF_LEN / Math.max(1f, m.knifeLen)));
+		org.joml.Matrix4f cp = new org.joml.Matrix4f().translate(t[0], t[1], t[2]).mul(rot).scale(sc, sc, sc).translate(-gp[0], -gp[1], -gp[2]);
+		org.joml.Matrix4f mkInv = new org.joml.Matrix4f(mk).invert();
+		m.corr = new org.joml.Matrix4f(mkInv).mul(cp).mul(mk);
+		return m.corr;
+	}
+
 	private static void drawBone(Gfx g, Model m, int[][] cols, int bi, Anim an, float t, boolean arms) {
 		Bone b = m.bones[bi];
 		g.push();
@@ -545,10 +683,22 @@ final class Knives {
 			arm(g, 0);
 		}
 		for (int k : b.kids) {
-			drawBone(g, m, cols, k, an, t, arms);
+			if (bi == m.kal && k != m.lh) {
+				continue;   // нож в левой руке (у тычкового ножа) не рисуем: левой руки нет
+			}
+			if (bi == m.kar && k != m.rh && ALIGN_HOLD) {
+				g.push();
+				g.m.mul(corrOf(g, m));
+				drawBone(g, m, cols, k, an, t, arms);
+				g.pop();
+			} else {
+				drawBone(g, m, cols, k, an, t, arms);
+			}
 		}
 		g.pop();
 	}
+
+	static final boolean ALIGN_HOLD = !Boolean.getBoolean("bhd.noalign");
 
 	private static float rootScale = 0.05f;
 	private static float sink = 1f;
@@ -625,6 +775,9 @@ final class Knives {
 		final int nb = 24;
 		float zmn = Float.MAX_VALUE, zmx = -Float.MAX_VALUE;
 		for (Mesh me : m.meshes) {
+			if (leftKnife(m, me.bone)) {
+				continue;
+			}
 			for (int i = 0; i + 2 < me.pos.length; i += 3) {
 				float z = p[6] * me.pos[i] + p[7] * me.pos[i + 1] + p[8] * me.pos[i + 2];
 				zmn = Math.min(zmn, z);
@@ -638,6 +791,9 @@ final class Knives {
 		java.util.Arrays.fill(y1, -Float.MAX_VALUE);
 		float len = Math.max(1e-3f, zmx - zmn);
 		for (Mesh me : m.meshes) {
+			if (leftKnife(m, me.bone)) {
+				continue;
+			}
 			for (int i = 0; i + 2 < me.pos.length; i += 3) {
 				float vx = me.pos[i], vy = me.pos[i + 1], vz = me.pos[i + 2];
 				float z = p[6] * vx + p[7] * vy + p[8] * vz;
@@ -676,6 +832,8 @@ final class Knives {
 			xc = cx / sw;
 			yc = cy / sw;
 		}
+		m.bladeSign = zc < zmn + len * 0.5f ? 1f : -1f;
+		m.knifeLen = len;
 		float[] g = new float[3];
 		// обратно из системы выравнивания в систему модели (P ортонормирована)
 		for (int i = 0; i < 3; i++) {
@@ -683,6 +841,19 @@ final class Knives {
 		}
 		m.grip = g;
 		System.arraycopy(g, 0, out, 0, 3);
+	}
+
+	/** Меш принадлежит ножу в левой руке (у тычкового ножа): его в расчёте хвата и при рисовании не учитываем. */
+	private static boolean leftKnife(Model m, int bone) {
+		if (m.kal < 0) {
+			return false;
+		}
+		for (int i = bone; i >= 0; i = m.bones[i].parent) {
+			if (i == m.kal) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/** Кость с мешем, ближайшая к точке хвата: рука привязывается к ней и двигается вместе с ножом. */
@@ -695,6 +866,9 @@ final class Knives {
 		float best = Float.MAX_VALUE;
 		int bb = -1;
 		for (Mesh me : m.meshes) {
+			if (leftKnife(m, me.bone)) {
+				continue;
+			}
 			for (int i = 0; i + 2 < me.pos.length; i += 3) {
 				float dx = me.pos[i] - gp[0], dy = me.pos[i + 1] - gp[1], dz = me.pos[i + 2] - gp[2];
 				float d = dx * dx + dy * dy + dz * dz;
@@ -1000,7 +1174,8 @@ final class Knives {
 				Bone c = m.bones[m.camera];
 				g.translate(-c.px, -c.py, -c.pz);
 			}
-			g.translate(-m.delta[0], -m.delta[1], -m.delta[2]);
+			float[] hd = handDelta(g, m);
+			g.translate(hd[0], hd[1], hd[2]);
 			for (int r : m.roots) {
 				drawBone(g, m, cols, r, an, t, Settings.knifeHands);
 			}
