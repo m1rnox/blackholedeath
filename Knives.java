@@ -412,9 +412,6 @@ final class Knives {
 		if (arms && bi == gripBoneOf(m)) {
 			gripArm(g, m);
 		}
-		if (arms && bi == m.lhp && an != null && an.name.startsWith("inspect")) {
-			arm(g, 1);
-		}
 		for (int k : b.kids) {
 			drawBone(g, m, cols, k, an, t, arms);
 		}
@@ -441,7 +438,19 @@ final class Knives {
 	private static org.joml.Matrix4f rootM;
 	private static final org.joml.Vector3f TV = new org.joml.Vector3f();
 
+	private static final int[] SKIN = {0xFFBE8264, 0xFFAD7455, 0xFFC99274, 0xFF9C664A};
 	private static final float[] GP = new float[3];
+
+	private static void applyYaw(Gfx g, Model m) {
+		if (KNIFE_YAW == 0f) {
+			return;
+		}
+		gripPoint(m, GP);
+		g.translate(GP[0], GP[1], GP[2]);
+		g.rotY((float) Math.toRadians(KNIFE_YAW));
+		g.translate(-GP[0], -GP[1], -GP[2]);
+	}
+	static final float KNIFE_YAW = Float.parseFloat(System.getProperty("bhd.yaw", "-18"));
 
 	/**
 	 * Точка хвата в системе модели: центр рукояти. Лезвие плоское и тонкое, рукоять толще,
@@ -538,7 +547,7 @@ final class Knives {
 		m.gripBone = bb;
 		return bb;
 	}
-	private static final int ARM_PX = 20;
+	private static final int ARM_PX = 12;
 	private static final float ARM_DX = Float.parseFloat(System.getProperty("bhd.dx", "0.30")), ARM_DY = Float.parseFloat(System.getProperty("bhd.dy", "0.80")), ARM_DZ = Float.parseFloat(System.getProperty("bhd.dz", "0.50"));
 	private static final float FIST_PX = 1.5f;
 
@@ -588,7 +597,7 @@ final class Knives {
 		g.m.identity();
 		float[][] q = new float[4][3];
 		for (int s = 0; s < segs; s++) {
-			int base = s >= skinCells ? 0xFF00AAAA : 0xFFC6916B;
+			boolean sleeveSeg = s >= skinCells;
 			float t0 = s * step, t1 = t0 + step;
 			for (int sd = 0; sd < 4; sd++) {
 				for (int ci = 0; ci < 4; ci++) {
@@ -609,7 +618,10 @@ final class Knives {
 						q[k][1] = oy + dy * tt + vy * tv + wy * tw;
 						q[k][2] = oz + dz * tt + vz * tv + wz * tw;
 					}
-					float sh = (sd == 0 ? 1.0f : sd == 1 ? 0.84f : sd == 2 ? 0.68f : 0.92f) * (0.92f + 0.16f * rnd(s, sd * 4 + ci, 5));
+					// пиксель текстуры = 1 клетка поперёк и 4 сегмента вдоль
+					float r = rnd(s / 4, sd * 4 + ci, 5);
+					int base = sleeveSeg ? 0xFF00AAAA : SKIN[r < 0.45f ? 0 : r < 0.72f ? 1 : r < 0.9f ? 2 : 3];
+					float sh = sd == 0 ? 1.0f : sd == 1 ? 0.86f : sd == 2 ? 0.72f : 0.93f;
 					int col = shade(base, sh);
 					g.quad(q[0], q[1], q[2], q[3], col, col, col, col);
 				}
@@ -636,7 +648,7 @@ final class Knives {
 	 * пиксельная текстура (клетки 1/4 пикселя с лёгким шумом): кожа у кисти и рукав дальше.
 	 * Рисуется в системе кости righthand_pos / lefthand_pos, поэтому следует за анимацией ножа.
 	 */
-	private static final int SKIN_PX = 4;
+	private static final int SKIN_PX = 8;
 	private static final float ARM_Y0 = Float.parseFloat(System.getProperty("bhd.y0", "8"));
 	private static final float ARM_Y1 = Float.parseFloat(System.getProperty("bhd.y1", "16"));
 	private static final boolean ARM_FLIP = Boolean.getBoolean("bhd.flip");
@@ -815,7 +827,7 @@ final class Knives {
 			g.world(cam.x, cam.y, cam.z);
 			g.rotY(-(float) Math.toRadians(yaw));
 			g.rotX((float) Math.toRadians(pitch));
-			g.translate(0f, 0.05f, 0.1f);
+			g.translate(0.15f, 0.12f, -0.15f);   // ближе к экрану и чуть к центру
 			if (rootM == null) {
 				rootM = new org.joml.Matrix4f();
 			}
@@ -828,6 +840,8 @@ final class Knives {
 				g.translate(-c.px, -c.py, -c.pz);
 			}
 			g.translate(-m.delta[0], -m.delta[1], -m.delta[2]);
+			// нож чуть довернут к игроку: поворот вокруг вертикальной оси через точку хвата
+			applyYaw(g, m);
 			for (int r : m.roots) {
 				drawBone(g, m, cols, r, an, t, Settings.knifeHands);
 			}
