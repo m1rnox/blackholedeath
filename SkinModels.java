@@ -127,8 +127,128 @@ final class SkinModels {
 		return Gfx.argb(255, r, gg, b);
 	}
 
+	/** true: мягкие скруглённые формы со сглаженным светом; false: угловатые «пиксельные» кубы (как в Minecraft). */
+	static boolean soft = true;
+
+	private static float hash3(int x, int y, int z, int seed) {
+		int h = x * 73856093 ^ y * 19349663 ^ z * 83492791 ^ seed * 2654435;
+		h ^= h >>> 13;
+		h *= 0x5bd1e995;
+		h ^= h >>> 15;
+		return (h & 0xFFFF) / 32767.5f - 1f;
+	}
+
+	/** Гладкий шум -1..1 (значения в узлах решётки, плавная интерполяция). */
+	static float vnoise(float x, float y, float z, int seed) {
+		int ix = (int) Math.floor(x), iy = (int) Math.floor(y), iz = (int) Math.floor(z);
+		float fx = x - ix, fy = y - iy, fz = z - iz;
+		fx = fx * fx * (3f - 2f * fx);
+		fy = fy * fy * (3f - 2f * fy);
+		fz = fz * fz * (3f - 2f * fz);
+		float c00 = Gfx.lerp(hash3(ix, iy, iz, seed), hash3(ix + 1, iy, iz, seed), fx);
+		float c10 = Gfx.lerp(hash3(ix, iy + 1, iz, seed), hash3(ix + 1, iy + 1, iz, seed), fx);
+		float c01 = Gfx.lerp(hash3(ix, iy, iz + 1, seed), hash3(ix + 1, iy, iz + 1, seed), fx);
+		float c11 = Gfx.lerp(hash3(ix, iy + 1, iz + 1, seed), hash3(ix + 1, iy + 1, iz + 1, seed), fx);
+		return Gfx.lerp(Gfx.lerp(c00, c10, fy), Gfx.lerp(c01, c11, fy), fz);
+	}
+
+	/** Значения вдоль оси куба -1..1: плотные у краёв (скругление) и один шаг по плоской середине. */
+	private static float[] axisGrid(float f, int k) {
+		if (f <= 0.001f || k < 1) {
+			return new float[] {-1f, 1f};
+		}
+		f = Math.min(f, 1f);
+		boolean full = f > 0.999f;
+		float[] a = new float[full ? 2 * k + 1 : 2 * k + 2];
+		for (int j = 0; j <= k; j++) {
+			a[j] = -1f + f * j / k;
+			a[a.length - 1 - j] = 1f - f * j / k;
+		}
+		return a;
+	}
+
+	/**
+	 * Мягкий бокс: скруглённые рёбра и углы, плавный свет по нормалям, плавные пятна цвета вместо пикселей.
+	 * Точки берутся с куба и «втягиваются» на скруглённую поверхность, поэтому нормали плавные.
+	 */
+	private static void softBox(Gfx g, float x, float y, float z, float sx, float sy, float sz, int c, float jit, int seed) {
+		float[] h = {sx / 2f, sy / 2f, sz / 2f};
+		float mn = Math.min(sx, Math.min(sy, sz));
+		float r = Math.min(0.38f * mn, 0.04f + 0.14f * mn);
+		int k = Settings.quality >= 2 ? 3 : Settings.quality == 1 ? 2 : 1;
+		if (r < 0.006f || jit <= 0f) {
+			r = 0f;   // мелкие детали лица (глаза, зубы) остаются чёткими плоскими пластинками
+		}
+		float[][] ag = new float[3][];
+		for (int a = 0; a < 3; a++) {
+			ag[a] = axisGrid(r <= 0f ? 0f : r / h[a], k);
+		}
+		g.push();
+		g.translate(x, y, z);
+		float spec = jit > 0f ? 0.16f : 0.30f, rim = jit > 0f ? 0.20f : 0.12f;
+		for (int a = 0; a < 3; a++) {
+			int ua = (a + 1) % 3, va = (a + 2) % 3;
+			float[] gu = ag[ua], gv = ag[va];
+			int nu = gu.length, nv = gv.length;
+			for (int sgn = -1; sgn <= 1; sgn += 2) {
+				float[][] P = new float[nu * nv][];
+				int[] C = new int[nu * nv];
+				for (int i = 0; i < nu; i++) {
+					for (int j = 0; j < nv; j++) {
+						float[] w = new float[3];
+						w[a] = sgn * h[a];
+						w[ua] = gu[i] * h[ua];
+						w[va] = gv[j] * h[va];
+						float[] q = new float[3], d = new float[3];
+						float dl = 0f;
+						for (int e = 0; e < 3; e++) {
+							float inner = Math.max(0f, h[e] - r);
+							q[e] = Math.max(-inner, Math.min(inner, w[e]));
+							d[e] = w[e] - q[e];
+							dl += d[e] * d[e];
+						}
+						dl = (float) Math.sqrt(dl);
+						float[] nn = new float[3];
+						if (r > 0f && dl > 1.0e-6f) {
+							for (int e = 0; e < 3; e++) {
+								nn[e] = d[e] / dl;
+							}
+						} else {
+							nn[a] = sgn;
+						}
+						float px = q[0] + nn[0] * r, py = q[1] + nn[1] * r, pz = q[2] + nn[2] * r;
+						if (r <= 0f) {
+							px = w[0];
+							py = w[1];
+							pz = w[2];
+						}
+						int cc = c;
+						if (jit > 0f) {
+							float nz = vnoise((x + px) * 4.5f, (y + py) * 4.5f, (z + pz) * 4.5f, seed)
+									+ 0.5f * vnoise((x + px) * 13f, (y + py) * 13f, (z + pz) * 13f, seed + 7);
+							cc = Gfx.mul(c, 1f + jit * 1.3f * nz);
+						}
+						P[i * nv + j] = new float[] {px, py, pz};
+						C[i * nv + j] = g.shadeSoft(cc, nn[0], nn[1], nn[2], px, py, pz, spec, rim);
+					}
+				}
+				for (int i = 0; i < nu - 1; i++) {
+					for (int j = 0; j < nv - 1; j++) {
+						int i00 = i * nv + j, i10 = (i + 1) * nv + j, i11 = (i + 1) * nv + j + 1, i01 = i * nv + j + 1;
+						g.quad(P[i00], P[i10], P[i11], P[i01], C[i00], C[i10], C[i11], C[i01]);
+					}
+				}
+			}
+		}
+		g.pop();
+	}
+
 	/** Бокс с центром (x, y, z): грани разбиты на "пиксели" со слегка разным оттенком, как текстура Minecraft. */
 	static void pb(Gfx g, float x, float y, float z, float sx, float sy, float sz, int c, float jit, int seed) {
+		if (soft) {
+			softBox(g, x, y, z, sx, sy, sz, c, jit, seed);
+			return;
+		}
 		g.push();
 		g.translate(x, y, z);
 		float hx = sx / 2f, hy = sy / 2f, hz = sz / 2f;

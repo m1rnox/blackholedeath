@@ -259,8 +259,8 @@ final class BlackHoleFx implements DeathFx.Fx {
 			g.rotY(yaw);
 			g.rotX(tilt);
 			float spinT = now * 0.0025f;
-			g.torus(r * 1.16f, r * 0.035f, 56, 8, Gfx.argb(Math.round(215 * size), 255, 255, 255), false);
-			g.torus(r * 1.18f, r * 0.12f, 56, 8, Gfx.argb(Math.round(55 * size), 190, 190, 190), false);
+			g.torus(r * 1.16f, r * 0.035f, 96, 10, Gfx.argb(Math.round(215 * size), 255, 255, 255), false);
+			g.torus(r * 1.18f, r * 0.12f, 96, 10, Gfx.argb(Math.round(55 * size), 190, 190, 190), false);
 			drawDisc(g, r, size, spinT);
 			drawArms(g, r, size, spinT);
 			drawJets(g, r, size, now);
@@ -306,8 +306,8 @@ final class BlackHoleFx implements DeathFx.Fx {
 	private int[] discK = new int[0];
 
 	private void drawDisc(Gfx g, float r, float size, float spin) {
-		final int segments = Gfx.q(60);
-		final int rings = 5;
+		final int segments = Gfx.q(72);
+		final int rings = 14;
 		float inner = r * 1.3f;
 		float outer = r * 3.4f;
 		float[][] t2 = Gfx.cs(segments);
@@ -380,7 +380,7 @@ final class BlackHoleFx implements DeathFx.Fx {
 
 	private void drawJets(Gfx g, float r, float size, long now) {
 		final int sides = Gfx.q(12);
-		final int steps = 5;
+		final int steps = 10;
 		float length = r * 4.5f;
 		float flicker = 0.75f + 0.25f * (float) Math.sin(now * 0.02 + id);
 		for (int sign = -1; sign <= 1; sign += 2) {
@@ -422,8 +422,31 @@ final class BlackHoleFx implements DeathFx.Fx {
 			int color = (n % 3 == 0)
 					? Gfx.argb(Math.round(230 * size), tintR, tintG, tintB)
 					: Gfx.argb(Math.round(230 * size), 255, 255, 255);
-			g.billboard(pos, r * 0.035f + 0.012f, cam, color);
+			int clear = color & 0x00FFFFFF;
+			g.disc(pos, (r * 0.035f + 0.012f) * 1.9f, cam, color, clear);
 		}
+	}
+
+	/** Плавная кривая (Catmull-Rom) через точки молнии: излом остаётся «электрическим», но без острых углов. */
+	private static float[][] smooth(float[][] pts, int sub) {
+		int n = pts.length;
+		float[][] o = new float[(n - 1) * sub + 1][3];
+		int k = 0;
+		for (int i = 0; i < n - 1; i++) {
+			float[] p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(n - 1, i + 2)];
+			for (int j = 0; j < sub; j++) {
+				float t = j / (float) sub, t2 = t * t, t3 = t2 * t;
+				for (int c = 0; c < 3; c++) {
+					o[k][c] = 0.5f * ((2f * p1[c]) + (-p0[c] + p2[c]) * t + (2f * p0[c] - 5f * p1[c] + 4f * p2[c] - p3[c]) * t2
+							+ (-p0[c] + 3f * p1[c] - 3f * p2[c] + p3[c]) * t3);
+				}
+				k++;
+			}
+		}
+		o[k][0] = pts[n - 1][0];
+		o[k][1] = pts[n - 1][1];
+		o[k][2] = pts[n - 1][2];
+		return o;
 	}
 
 	private void drawBolts(Gfx g, float r, float size, long now) {
@@ -464,12 +487,26 @@ final class BlackHoleFx implements DeathFx.Fx {
 
 			float glowR = r * 0.05f + 0.012f;
 			float coreR = r * 0.015f + 0.005f;
+			float[] camL = g.camLocal();
 			int glow = Gfx.argb(Math.round(90 * size), tintR, tintG, tintB);
 			int core = Gfx.argb(Math.round(250 * size), 255, 255, 255);
-			for (int k = 0; k < segments; k++) {
-				float t0 = 1f - 0.6f * k / segments, t1 = 1f - 0.6f * (k + 1) / segments;
-				g.tube(pts[k], pts[k + 1], glowR * t0, glowR * t1, 6, glow, false);
-				g.tube(pts[k], pts[k + 1], coreR * t0, coreR * t1, 5, core, false);
+			float[][] sm = smooth(pts, 3);
+			int sn = sm.length - 1;
+			int sides = Math.max(6, Gfx.q(7));
+			{
+				// мягкое свечение: одна общая лента вдоль всей молнии (без засечек на стыках)
+				float[] hwA = new float[sn + 1], alA = new float[sn + 1];
+				for (int k = 0; k <= sn; k++) {
+					float tk = 1f - 0.6f * k / sn;
+					hwA[k] = glowR * 3.0f * tk;
+					alA[k] = 105f * size;
+				}
+				g.softRibbon(sm, sn + 1, hwA, alA, (tintR << 16) | (tintG << 8) | tintB, camL);
+			}
+			for (int k = 0; k < sn; k++) {
+				float t0 = 1f - 0.6f * k / sn, t1 = 1f - 0.6f * (k + 1) / sn;
+				g.tube(sm[k], sm[k + 1], glowR * t0, glowR * t1, sides, glow, false);
+				g.tube(sm[k], sm[k + 1], coreR * t0, coreR * t1, Math.max(5, sides - 1), core, false);
 			}
 			if (i % 2 == 0) {
 				float[] from = pts[segments / 2];

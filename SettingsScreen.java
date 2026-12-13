@@ -16,9 +16,12 @@ import net.minecraft.network.chat.Component;
 public class SettingsScreen extends Screen {
 	private static int tab = 0;
 	private static int page = 0;
-	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Стрелы", "Ножи", "Скин / FPS"};
+	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Стрелы", "Ножи", "Скин / FPS", "Шейдеры", "Сбросить"};
 	private static final int KNIFE_TAB = 9;
-	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.MAGENTA};
+	private static final int SHADER_TAB = 11;
+	private static final int RESET_TAB = 12;
+	private static final int RED = 0xFFFF5470;
+	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.MAGENTA, Neon.PURPLE, RED};
 
 	private static final class Item {
 		final String label;
@@ -82,6 +85,15 @@ public class SettingsScreen extends Screen {
 
 	private List<Item> tabItems() {
 		List<Item> l = new ArrayList<>();
+		if (Settings.vanilla && tab != RESET_TAB) {
+			l.add(new Item("Включён режим «Ваниль»: все визуалы и звуки мода выключены.", null, null, null, null));
+			l.add(new Item("Ваши настройки сохранены. Они вернутся, как только включите визуалы обратно.", null, null, null, null));
+			l.add(choice("Включить визуалы обратно", () -> "ВКЛЮЧИТЬ", () -> {
+				Settings.setVanilla(false);
+				build();
+			}));
+			return l;
+		}
 		switch (tab) {
 			case 0 -> {
 				l.add(choice("Эффект смерти", () -> Settings.death.label,
@@ -233,6 +245,24 @@ public class SettingsScreen extends Screen {
 					l.add(new Item("Файл с ножами не найден (knife_pack.bin).", null, null, null, null));
 				}
 			}
+			case SHADER_TAB -> {
+				l.add(choice("Шейдеры (экранные)", () -> Settings.SHADER_NAMES[Settings.shaderLevel],
+						() -> Settings.shaderLevel = (Settings.shaderLevel + 1) % Settings.SHADER_NAMES.length));
+				l.add(toggle("Холодный тон «как на видео»", () -> Settings.shaderCold, () -> Settings.shaderCold = !Settings.shaderCold));
+				l.add(choice("Туман", () -> Settings.FOG_NAMES[Settings.fogLevel],
+						() -> Settings.fogLevel = (Settings.fogLevel + 1) % Settings.FOG_NAMES.length));
+				l.add(choice("Эффект при ударе", () -> Settings.hitFx.label,
+						() -> Settings.hitFx = Settings.next(Settings.hitFx, Settings.HitFx.values())));
+				l.add(new Item("Низкие = цвет и виньетка. Средние = + свечение. Высокие = + широкое свечение.", null, null, null, null));
+				l.add(new Item(Shaders.statusLine(), null, null, null, null));
+				l.add(new Item("Выбери «Молния RTX» в строке «Эффект при ударе» — и бей мобов или игроков.", null, null, null, null));
+			}
+			case RESET_TAB -> {
+				l.add(toggle("Ваниль: выключить ВСЕ визуалы и звуки мода", () -> Settings.vanilla, () -> Settings.setVanilla(!Settings.vanilla)));
+				l.add(new Item("Одна кнопка: Minecraft становится ванильным (эффекты, ножи, шляпы, звуки).", null, null, null, null));
+				l.add(new Item("Настройки не стираются: включите визуалы обратно, и всё вернётся как было.", null, null, null, null));
+				l.add(new Item("Режим запоминается и после перезапуска игры. Горячие клавиши тоже отключаются.", null, null, null, null));
+			}
 			default -> {
 				l.add(choice("Скин (виден только вам)", () -> Settings.skin.label,
 						() -> Settings.skin = Settings.next(Settings.skin, Settings.Skin.values())));
@@ -285,7 +315,7 @@ public class SettingsScreen extends Screen {
 			Item it = all.get(i);
 			it.x = cx0;
 			it.y = cy0 + (i - page * perPage) * (rh + gap);
-			it.w = tab == KNIFE_TAB ? cw - 112 : cw;
+			it.w = tab == KNIFE_TAB && !Settings.vanilla ? cw - 112 : cw;
 			it.h = rh;
 			items.add(it);
 			if (it.action != null) {
@@ -446,7 +476,7 @@ public class SettingsScreen extends Screen {
 			Neon.fade = k;
 
 			// большая картинка выбранного ножа справа
-			if (tab == KNIFE_TAB) {
+			if (tab == KNIFE_TAB && !Settings.vanilla) {
 				String curId = Settings.knifeMap[Settings.knifeSel];
 				Knives.Entry se = curId.isEmpty() ? null : Knives.find(curId);
 				if (se == null) {

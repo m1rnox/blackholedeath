@@ -85,6 +85,8 @@ public class BlackHoleDeathClient implements ClientModInitializer {
 			// клик учтён, колесо работает по удержанию
 		}
 
+		Shaders.tick(mc);
+
 		ClientLevel level = mc.level;
 		if (level == null) {
 			if (lastLevel != null) {

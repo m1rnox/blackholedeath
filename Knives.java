@@ -351,6 +351,9 @@ final class Knives {
 
 	/** Запуск анимации осмотра ножа (клавиша Z). */
 	static void inspect() {
+		if (Settings.vanilla || !Settings.knifeOn) {
+			return;
+		}
 		pendingInspect = true;
 	}
 

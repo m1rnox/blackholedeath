@@ -194,8 +194,17 @@ final class Gfx {
 		return new int[] {Math.round(r * 255f), Math.round(g * 255f), Math.round(b * 255f)};
 	}
 
-	/** Цвет с учетом освещения нормалью (nx, ny, nz) в локальных координатах. */
+	/** Цвет с учетом освещения нормалью (nx, ny, nz) в локальных координатах: мягкий свет, небо сверху и земля снизу. */
 	int shade(int color, float nx, float ny, float nz) {
+		return shadeSoft(color, nx, ny, nz, 0f, 0f, 0f, 0f, 0f);
+	}
+
+	/**
+	 * Мягкое «реалистичное» освещение: цветной полусферический ambient (небо сверху, земля снизу),
+	 * мягкий диффуз без резкой границы тени, блик и светлая кайма по краю. Позиция px,py,pz нужна для блика и каймы.
+	 * spec: сила блика (0 - матовый), rim: сила каймы.
+	 */
+	int shadeSoft(int color, float nx, float ny, float nz, float px, float py, float pz, float spec, float rim) {
 		if (ambient >= 0.999f) {
 			return color;
 		}
@@ -205,9 +214,51 @@ final class Gfx {
 		if (len < 1.0e-6f) {
 			return color;
 		}
-		float d = (n.x * LX + n.y * LY + n.z * LZ) / len;
-		float s = ambient + (1f - ambient) * Math.max(0f, d);
-		return mul(color, s);
+		float x = n.x / len, y = n.y / len, z = n.z / len;
+		float vx = 0f, vy = 0f, vz = 1f;
+		if (spec > 0f || rim > 0f) {
+			t.set(px, py, pz);
+			m.transformPosition(t);
+			float vl = t.length();
+			if (vl > 1.0e-4f) {
+				vx = -t.x / vl;
+				vy = -t.y / vl;
+				vz = -t.z / vl;
+			}
+		}
+		float nl = x * LX + y * LY + z * LZ;
+		float wrap = clamp01((nl + 0.35f) / 1.35f);
+		wrap = wrap * wrap * (3f - 2f * wrap);
+		float hemi = y * 0.5f + 0.5f;
+		float a = ambient;
+		float ar = a * (0.80f + 0.12f * hemi), ag = a * (0.76f + 0.20f * hemi), ab = a * (0.70f + 0.32f * hemi);
+		float d = (1f - a) * 1.12f * wrap;
+		float lr = ar + d, lg = ag + d * 0.97f, lb = ab + d * 0.92f;
+		float add = 0f;
+		if (spec > 0f && nl > 0f) {
+			float hx = LX + vx, hy = LY + vy, hz = LZ + vz;
+			float hl = (float) Math.sqrt(hx * hx + hy * hy + hz * hz);
+			if (hl > 1.0e-4f) {
+				float sd = (x * hx + y * hy + z * hz) / hl;
+				if (sd > 0f) {
+					float s2 = sd * sd, s4 = s2 * s2, s8 = s4 * s4, s16 = s8 * s8;
+					add += spec * s16 * s8 * s4;
+				}
+			}
+		}
+		float radd = 0f, gadd = 0f, badd = 0f;
+		if (rim > 0f) {
+			float f = 1f - Math.max(0f, x * vx + y * vy + z * vz);
+			float rr = rim * f * f * f * (0.35f + 0.65f * hemi);
+			radd = rr * 0.78f;
+			gadd = rr * 0.88f;
+			badd = rr;
+		}
+		int al = color >>> 24;
+		int r = Math.min(255, Math.round(((color >> 16) & 255) * lr + 255f * (add + radd)));
+		int g2 = Math.min(255, Math.round(((color >> 8) & 255) * lg + 255f * (add + gadd)));
+		int b = Math.min(255, Math.round((color & 255) * lb + 255f * (add + badd)));
+		return (al << 24) | (r << 16) | (g2 << 8) | b;
 	}
 
 	static float lerp(float a, float b, float t) {
@@ -661,6 +712,29 @@ final class Gfx {
 				color, color, color, color);
 	}
 
+	/**
+	 * Мягкая светящаяся линия: лента, повёрнутая к камере, яркая по центру и плавно гаснущая к краям
+	 * (cCenter по оси линии, cEdge по краям). Для молний, лучей и контуров.
+	 */
+	void glowLine(float[] a, float[] b, float halfWidth, float[] cam, int cCenter, int cEdge) {
+		float dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+		float mx = (a[0] + b[0]) * 0.5f, my = (a[1] + b[1]) * 0.5f, mz = (a[2] + b[2]) * 0.5f;
+		float tx = cam[0] - mx, ty = cam[1] - my, tz = cam[2] - mz;
+		float sx = dy * tz - dz * ty, sy = dz * tx - dx * tz, sz = dx * ty - dy * tx;
+		float sl = (float) Math.sqrt(sx * sx + sy * sy + sz * sz);
+		if (sl < 1.0e-8f) {
+			return;
+		}
+		float k = halfWidth / sl;
+		sx *= k;
+		sy *= k;
+		sz *= k;
+		quad(p(a[0] - sx, a[1] - sy, a[2] - sz), p(a[0], a[1], a[2]), p(b[0], b[1], b[2]), p(b[0] - sx, b[1] - sy, b[2] - sz),
+				cEdge, cCenter, cCenter, cEdge);
+		quad(p(a[0], a[1], a[2]), p(a[0] + sx, a[1] + sy, a[2] + sz), p(b[0] + sx, b[1] + sy, b[2] + sz), p(b[0], b[1], b[2]),
+				cCenter, cEdge, cEdge, cCenter);
+	}
+
 	/** Направление света в текущих локальных координатах (для моделей с готовыми нормалями). */
 	float[] lightLocal() {
 		Matrix4f inv = new Matrix4f(m).invert();
@@ -675,7 +749,13 @@ final class Gfx {
 
 	/** Мягкий круглый спрайт, повернутый к камере: яркий центр (cIn) плавно угасает к краю (cOut). */
 	void disc(float[] pos, float r, float[] cam, int cIn, int cOut) {
-		discN(pos, r, cam, cIn, cOut, Settings.quality == 0 ? 6 : 8);
+		int full = Settings.quality == 0 ? 10 : Settings.quality == 1 ? 16 : 22;
+		// чем меньше спрайт на экране, тем меньше секторов (далёкая точка не нуждается в гладкой окружности)
+		float dx = cam[0] - pos[0], dy = cam[1] - pos[1], dz = cam[2] - pos[2];
+		float d2 = dx * dx + dy * dy + dz * dz;
+		float ratio2 = d2 > 1.0e-6f ? r * r / d2 : 1f;
+		int n = ratio2 > 0.0225f ? full : ratio2 > 0.0025f ? Math.min(full, 12) : ratio2 > 0.0004f ? 8 : 6;
+		discN(pos, r, cam, cIn, cOut, n);
 	}
 
 	/** То же, но с заданным числом секторов (для далёких мелких спрайтов хватает 4–6). */
@@ -700,12 +780,33 @@ final class Gfx {
 		float ux = vy * rz, uy = vz * rx - vx * rz, uz = -vy * rx;
 		float[][] t2 = cs(n);
 		float cx0 = pos[0], cy0 = pos[1], cz0 = pos[2];
+		if (n < 9) {
+			// мелкий далёкий спрайт: один «веер» без промежуточного кольца
+			for (int i = 0; i < n; i++) {
+				float c0 = t2[0][i] * r, s0 = t2[1][i] * r, c1 = t2[0][i + 1] * r, s1 = t2[1][i + 1] * r;
+				quad(p(cx0, cy0, cz0),
+						p(cx0 + rx * c0 + ux * s0, cy0 + uy * s0, cz0 + rz * c0 + uz * s0),
+						p(cx0 + rx * c1 + ux * s1, cy0 + uy * s1, cz0 + rz * c1 + uz * s1),
+						p(cx0, cy0, cz0), cIn, cOut, cOut, cIn);
+			}
+			return;
+		}
+		// два кольца: яркость падает по кривой, близкой к гауссиане (мягкое свечение вместо линейного конуса)
+		int cMid = lerpColor(cIn, cOut, 0.58f);
+		float rm = 0.5f;
 		for (int i = 0; i < n; i++) {
-			float c0 = t2[0][i] * r, s0 = t2[1][i] * r, c1 = t2[0][i + 1] * r, s1 = t2[1][i + 1] * r;
+			float ca = t2[0][i], sa = t2[1][i], cb = t2[0][i + 1], sb = t2[1][i + 1];
+			float c0 = ca * r * rm, s0 = sa * r * rm, c1 = cb * r * rm, s1 = sb * r * rm;
+			float C0 = ca * r, S0 = sa * r, C1 = cb * r, S1 = sb * r;
 			quad(p(cx0, cy0, cz0),
 					p(cx0 + rx * c0 + ux * s0, cy0 + uy * s0, cz0 + rz * c0 + uz * s0),
 					p(cx0 + rx * c1 + ux * s1, cy0 + uy * s1, cz0 + rz * c1 + uz * s1),
-					p(cx0, cy0, cz0), cIn, cOut, cOut, cIn);
+					p(cx0, cy0, cz0), cIn, cMid, cMid, cIn);
+			quad(p(cx0 + rx * c0 + ux * s0, cy0 + uy * s0, cz0 + rz * c0 + uz * s0),
+					p(cx0 + rx * C0 + ux * S0, cy0 + uy * S0, cz0 + rz * C0 + uz * S0),
+					p(cx0 + rx * C1 + ux * S1, cy0 + uy * S1, cz0 + rz * C1 + uz * S1),
+					p(cx0 + rx * c1 + ux * s1, cy0 + uy * s1, cz0 + rz * c1 + uz * s1),
+					cMid, cOut, cOut, cMid);
 		}
 	}
 
@@ -717,7 +818,7 @@ final class Gfx {
 			return;
 		}
 		float rxv = vz / vl, rzv = -vx / vl;
-		int n = Settings.quality == 0 ? 6 : 8;
+		int n = Settings.quality == 0 ? 8 : Settings.quality == 1 ? 12 : 16;
 		float[][] t2 = cs(n);
 		float cx0 = pos[0], cy0 = pos[1], cz0 = pos[2];
 		for (int i = 0; i < n; i++) {

@@ -55,20 +55,24 @@ final class Hats {
 	}
 
 	private static final int[] PAL = new int[256];
-	private static final int RINGS = 5;
+	private static final int RINGS = 14;
 	private static final int[] PALT = new int[256];
 	private static final int[] COL = new int[(RINGS + 1) * 257];
 
 	static {
 		for (int i = 0; i < 256; i++) {
-			int[] rgb = Gfx.hsvToRgb(i / 256f, 0.75f, 1f);
+			int[] rgb = Gfx.hsvToRgb(i / 256f, 0.72f, 1f);
 			PAL[i] = Gfx.argb(225, rgb[0], rgb[1], rgb[2]);
 			PALT[i] = Gfx.argb(80, rgb[0], rgb[1], rgb[2]);
 		}
 	}
 
+	/**
+	 * Шляпа: слегка вогнутый конус, плетёная фактура (тонкие рёбра), плавный радужный перелив,
+	 * мягкий блик и светлая кайма. Сетка гуще и нормали плавные, поэтому поверхность гладкая.
+	 */
 	private static void drawHat(Gfx g, double x, double baseY, double z, float r, float ht, long now) {
-		final int sides = Gfx.q(28);
+		final int sides = Gfx.q(40);
 		final boolean clear = Settings.hatClear;
 		final int[] pal = clear ? PALT : PAL;
 		g.push();
@@ -76,20 +80,32 @@ final class Hats {
 		float hueShift = now * 0.00025f;
 		float[][] t = Gfx.cs(sides);
 		float[] cc = t[0], ss = t[1];
-		float slope = r / ht;
 		int w = sides + 1;
-		// цвета считаем один раз на вершину сетки
+		final float conc = 1.14f;
+		float[] rr = new float[RINGS + 1], yy = new float[RINGS + 1], nr = new float[RINGS + 1], ny = new float[RINGS + 1];
 		for (int i = 0; i <= RINGS; i++) {
 			float u = i / (float) RINGS;
+			rr[i] = r * (float) Math.pow(1f - u, conc);
+			yy[i] = ht * u;
+			float dr = -r * conc * (float) Math.pow(Math.max(1.0e-3f, 1f - u), conc - 1f);
+			float nl = (float) Math.sqrt(ht * ht + dr * dr);
+			nr[i] = ht / nl;
+			ny[i] = -dr / nl;
+		}
+		// цвета и свет один раз на вершину сетки
+		for (int i = 0; i <= RINGS; i++) {
+			float u = i / (float) RINGS;
+			float rib = 0.93f + 0.07f * (float) Math.cos(u * RINGS * Math.PI * 1.0);   // плетёные кольца
 			for (int s = 0; s <= sides; s++) {
 				float hue = ((float) s / sides + hueShift + u * 0.18f) % 1f;
-				COL[i * w + s] = g.shade(pal[(int) (hue * 255f) & 255], cc[s], slope, ss[s]);
+				float weave = 0.965f + 0.035f * (float) Math.cos((s + (i & 1) * 0.5f) * Math.PI * 2.0 * 12.0 / sides);
+				int base = Gfx.mul(pal[(int) (hue * 255f) & 255], rib * weave);
+				COL[i * w + s] = g.shadeSoft(base, cc[s] * nr[i], ny[i], ss[s] * nr[i],
+						rr[i] * cc[s], yy[i], rr[i] * ss[s], clear ? 0.1f : 0.34f, 0.22f);
 			}
 		}
 		for (int i = 0; i < RINGS; i++) {
-			float u0 = i / (float) RINGS, u1 = (i + 1) / (float) RINGS;
-			float r0 = r * (1f - u0), r1 = r * (1f - u1);
-			float y0 = ht * u0, y1 = ht * u1;
+			float r0 = rr[i], r1 = rr[i + 1], y0 = yy[i], y1 = yy[i + 1];
 			for (int s = 0; s < sides; s++) {
 				float c0 = cc[s], s0 = ss[s], c1 = cc[s + 1], s1 = ss[s + 1];
 				g.quad(Gfx.p(r0 * c0, y0, r0 * s0), Gfx.p(r0 * c1, y0, r0 * s1),
@@ -97,8 +113,8 @@ final class Hats {
 						COL[i * w + s], COL[i * w + s + 1], COL[(i + 1) * w + s + 1], COL[(i + 1) * w + s]);
 			}
 		}
-		// светящийся обод
-		g.torus(r, 0.015f + r * 0.03f, 28, 5, Gfx.argb(clear ? 120 : 210, 255, 255, 255), false);
+		// светящийся обод и тонкая лента у основания
+		g.torus(r, 0.014f + r * 0.028f, Gfx.q(40), 8, Gfx.argb(clear ? 120 : 215, 255, 255, 255), false);
 		g.pop();
 	}
 }

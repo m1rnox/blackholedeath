@@ -113,7 +113,7 @@ final class Backpack {
 	/** Одно перо: изогнутая заострённая лопасть с гребнем по центру. Лежит в плоскости XY, растёт вдоль +X. */
 	private static void feather(Gfx g, float ox, float oy, float oz, float ang, float len, float wid, float bend,
 			int[] b, int[] m, int[] tp, int aB, int aT, float serr, float sharp, float bright) {
-		final int n = 10;
+		final int n = Settings.quality >= 2 ? 14 : 10;
 		float[] cx = new float[n + 1], cy = new float[n + 1];
 		float x = 0f, y = 0f, step = len / n;
 		for (int i = 0; i <= n; i++) {

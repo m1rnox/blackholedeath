@@ -30,8 +30,11 @@ final class Pvp {
 		final double x, y, z, hy;
 		final long start;
 		final int seed;
+		final boolean lightning;
+		LightningFx.Bolt bolt;
 
-		Burst(double x, double y, double z, double hy, long start, int seed) {
+		Burst(double x, double y, double z, double hy, long start, int seed, boolean lightning) {
+			this.lightning = lightning;
 			this.x = x;
 			this.y = y;
 			this.z = z;
@@ -61,7 +64,46 @@ final class Pvp {
 			if (BURSTS.size() > 24) {
 				BURSTS.remove(0);
 			}
-			BURSTS.add(new Burst(e.getX(), e.getY(), e.getZ(), e.getBbHeight() * 0.62, now, burstSeq++ * 7919));
+			boolean lt = Settings.hitFx == Settings.HitFx.LIGHTNING;
+			BURSTS.add(new Burst(e.getX(), e.getY(), e.getZ(), e.getBbHeight() * 0.62, now, burstSeq++ * 7919, lt));
+			if (lt) {
+				lightningSound(e, now);
+			}
+		}
+	}
+
+	private static long lastThunder = 0;
+
+	/** Треск удара и (не чаще раза в секунду) раскат грома. */
+	private static void lightningSound(Entity e, long now) {
+		net.minecraft.client.multiplayer.ClientLevel level = Minecraft.getInstance().level;
+		if (level == null) {
+			return;
+		}
+		Sounds.play(level, Sounds.HOLE_ZAP2, e.getX(), e.getY() + 1.0, e.getZ(), 1.6f, 1.25f + 0.2f * (burstSeq % 3));
+		if (now - lastThunder > 1100) {
+			lastThunder = now;
+			Sounds.play(level, Sounds.THUNDER, e.getX(), e.getY() + 2.0, e.getZ(), 0.9f, 1.15f + 0.15f * (burstSeq % 3));
+		}
+	}
+
+	/** Белая вспышка экрана от молнии (слабая, зависит от расстояния). */
+	static void extractFlash(GuiGraphicsExtractor g, Minecraft mc) {
+		if (BURSTS.isEmpty() || mc.player == null) {
+			return;
+		}
+		long now = System.nanoTime() / 1_000_000L;
+		float f = 0f;
+		for (Burst b : BURSTS) {
+			if (!b.lightning) {
+				continue;
+			}
+			double dx = b.x - mc.player.getX(), dy = b.y - mc.player.getY(), dz = b.z - mc.player.getZ();
+			f = Math.max(f, LightningFx.screenFlash((now - b.start) * 0.001f, Math.sqrt(dx * dx + dy * dy + dz * dz)));
+		}
+		int a = Math.round(Math.max(0f, Math.min(0.5f, f)) * 255f);
+		if (a > 0) {
+			g.fill(0, 0, g.guiWidth(), g.guiHeight(), (a << 24) | 0x00C8D8FF);
 		}
 	}
 
@@ -215,13 +257,23 @@ final class Pvp {
 		for (Iterator<Burst> it = BURSTS.iterator(); it.hasNext();) {
 			Burst b = it.next();
 			float age = (now - b.start) * 0.001f;
-			float life = Settings.hitFx == Settings.HitFx.SPIRAL ? 1.3f : 1.0f;
+			float life = b.lightning ? LightningFx.LIFE : Settings.hitFx == Settings.HitFx.SPIRAL ? 1.3f : 1.0f;
 			if (age > life) {
 				it.remove();
 				continue;
 			}
 			double dx = b.x - cam.x, dy = b.y - cam.y, dz = b.z - cam.z;
-			if (dx * dx + dy * dy + dz * dz > 40.0 * 40.0) {
+			if (dx * dx + dy * dy + dz * dz > (b.lightning ? 110.0 * 110.0 : 40.0 * 40.0)) {
+				continue;
+			}
+			if (b.lightning) {
+				if (b.bolt == null) {
+					b.bolt = new LightningFx.Bolt();
+				}
+				g.push();
+				g.world(b.x, b.y, b.z);
+				LightningFx.draw(g, g.camLocal(), b.bolt, age, b.seed, (float) b.hy, Settings.quality);
+				g.pop();
 				continue;
 			}
 			float u = age / life;

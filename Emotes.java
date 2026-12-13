@@ -65,6 +65,9 @@ final class Emotes {
 		if (mc.player == null) {
 			return;
 		}
+		if (Settings.vanilla) {
+			keyDown = false;
+		}
 		if (keyDown && mc.screen == null) {
 			if (!wheel) {
 				wheel = true;
@@ -205,7 +208,9 @@ final class Emotes {
 		g.rotY(-(float) Math.toRadians(Tracker.bodyYaw) + P[1]);
 		bodyLean(g);
 		SkinModels.cellFor(Settings.detail());
+		SkinModels.soft = false;   // обычный игрок остаётся «майнкрафтовским», кубическим
 		humanoid(g, swing);
+		SkinModels.soft = true;
 		g.pop();
 		g.ambient = oldAmbient;
 	}

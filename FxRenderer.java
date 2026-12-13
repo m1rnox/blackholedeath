@@ -37,5 +37,6 @@ final class FxRenderer {
 		SkyFx.render(g, now, cam, mc);
 		Pvp.render(g, now, cam, mc);
 		BlockOutline.render(g, now, cam, mc);
+		Fog.render(g, now, cam, mc);
 	}
 }

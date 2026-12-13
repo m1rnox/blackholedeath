@@ -67,7 +67,7 @@ final class Settings {
 
 	enum HitFx {
 		OFF("Выкл"), PHOTO("Неон: звёзды и кольцо"), SPARKS("Неоновые искры"), CUBES("Неоновые кубики"),
-		SPIRAL("Неоновая спираль"), WAVES("Неоновые волны");
+		SPIRAL("Неоновая спираль"), WAVES("Неоновые волны"), LIGHTNING("Молния RTX (как на видео)");
 		final String label;
 
 		HitFx(String label) {
@@ -103,6 +103,17 @@ final class Settings {
 	static final int[] BOLTS = {4, 8, 16, 24, 32};
 	static final float[] DARK = {0f, 0.3f, 0.6f, 0.8f};
 
+	/** Режим «Ваниль»: все визуалы и звуки мода выключены, настройки спрятаны в backup. */
+	static boolean vanilla = false;
+	private static Properties backup;
+	/** Шейдеры (экранные): 0 выкл, 1 низкие, 2 средние, 3 высокие. */
+	static int shaderLevel = 0;
+	static final String[] SHADER_NAMES = {"Выкл", "Низкие", "Средние", "Высокие"};
+	/** Холодный сине-фиолетовый тон «как на видео» (иначе нейтральный). */
+	static boolean shaderCold = true;
+	/** Туман: 0 выкл, 1 лёгкий, 2 средний, 3 густой. */
+	static int fogLevel = 0;
+	static final String[] FOG_NAMES = {"Выкл", "Лёгкий", "Средний", "Густой"};
 	// смерть
 	static Death death = Death.BLACK_HOLE;
 	static boolean onlyMyKills = false;
@@ -187,7 +198,7 @@ final class Settings {
 	// графика: 0 низкое, 1 среднее, 2 высокое
 	static int quality = 1;
 	static final String[] QUALITY_NAMES = {"Низкое (максимум FPS)", "Среднее", "Высокое"};
-	private static final float[] DETAIL = {0.5f, 0.75f, 1.0f};
+	private static final float[] DETAIL = {0.65f, 1.0f, 1.5f};
 	static final int[] HAT_DIST = {20, 32, 44};
 
 	/** Множитель детализации 3D-моделей. */
@@ -257,6 +268,33 @@ final class Settings {
 				// значения по умолчанию
 			}
 		}
+		vanilla = bool(p, "vanilla", false);
+		backup = null;
+		Properties src = p;
+		if (vanilla) {
+			// режим «Ваниль» был включён: настоящие настройки лежат в копии bak.*
+			Properties bk = new Properties();
+			for (String k : p.stringPropertyNames()) {
+				if (k.startsWith("bak.")) {
+					bk.setProperty(k.substring(4), p.getProperty(k));
+				}
+			}
+			if (bk.isEmpty()) {
+				vanilla = false;
+			} else {
+				backup = bk;
+				src = bk;
+			}
+		}
+		apply(src);
+		if (vanilla) {
+			applyOff();
+		}
+		save();
+	}
+
+	/** Берёт значения настроек из набора (то, чего в наборе нет, остаётся как было). */
+	private static void apply(Properties p) {
 		death = enumOf(Death.values(), p.getProperty("death"), death);
 		onlyMyKills = bool(p, "onlyMyKills", onlyMyKills);
 		sound = bool(p, "sound", sound);
@@ -320,10 +358,73 @@ final class Settings {
 		airColor = (int) flt(p, "airColor", airColor);
 		airAmount = Math.max(0, Math.min(2, (int) flt(p, "airAmount", airAmount)));
 		airSize = Math.max(0, Math.min(2, (int) flt(p, "airSize", airSize)));
+		shaderLevel = Math.max(0, Math.min(3, (int) flt(p, "shaderLevel", shaderLevel)));
+		shaderCold = bool(p, "shaderCold", shaderCold);
+		fogLevel = Math.max(0, Math.min(3, (int) flt(p, "fogLevel", fogLevel)));
+	}
+
+	/** Выключает всё, что мод меняет в игре (сами значения цветов, размеров и т.д. не трогает). */
+	private static void applyOff() {
+		death = Death.OFF;
+		hats = false;
+		hatPlayer = false;
+		knifeOn = false;
+		arrowShahed = false;
+		maceFx = false;
+		sound = false;
+		aura = Aura.OFF;
+		back = Back.OFF;
+		jump = Jump.OFF;
+		skin = Skin.NONE;
+		hpBar = false;
+		mark = Mark.OFF;
+		hitFx = HitFx.OFF;
+		glassSword = false;
+		blockOutline = BlockOutline.OFF;
+		airFx = AirFx.OFF;
+		skyStars = false;
+		skyOrbs = false;
+		skyAurora = false;
+		skyRibbons = false;
+		skySpiral = false;
+		skyMeteors = false;
+		emoteMask = 0;
+		shaderLevel = 0;
+		fogLevel = 0;
+	}
+
+	/**
+	 * Режим «Ваниль»: одной кнопкой выключает все визуалы и звуки мода. Прежние настройки запоминаются
+	 * (и сохраняются в файл), при обратном включении возвращаются в точности как были.
+	 */
+	static void setVanilla(boolean on) {
+		if (on == vanilla) {
+			return;
+		}
+		if (on) {
+			backup = toProps();
+			vanilla = true;
+			applyOff();
+			try {
+				// убрать то, что уже летает/играет прямо сейчас
+				Pvp.reset();
+				Emotes.reset();
+				DeathFx.reset();
+				JumpFx.reset();
+			} catch (RuntimeException ignored) {
+				// не критично
+			}
+		} else {
+			if (backup != null) {
+				apply(backup);
+			}
+			backup = null;
+			vanilla = false;
+		}
 		save();
 	}
 
-	static void save() {
+	private static Properties toProps() {
 		Properties p = new Properties();
 		p.setProperty("death", death.name());
 		p.setProperty("onlyMyKills", String.valueOf(onlyMyKills));
@@ -388,6 +489,20 @@ final class Settings {
 		p.setProperty("airColor", String.valueOf(airColor));
 		p.setProperty("airAmount", String.valueOf(airAmount));
 		p.setProperty("airSize", String.valueOf(airSize));
+		p.setProperty("shaderLevel", String.valueOf(shaderLevel));
+		p.setProperty("shaderCold", String.valueOf(shaderCold));
+		p.setProperty("fogLevel", String.valueOf(fogLevel));
+		return p;
+	}
+
+	static void save() {
+		Properties p = toProps();
+		p.setProperty("vanilla", String.valueOf(vanilla && backup != null));
+		if (vanilla && backup != null) {
+			for (String k : backup.stringPropertyNames()) {
+				p.setProperty("bak." + k, backup.getProperty(k));
+			}
+		}
 		try (OutputStream os = Files.newOutputStream(file())) {
 			p.store(os, "Black Hole Death. Меню настроек открывается клавишей I");
 		} catch (IOException ignored) {
