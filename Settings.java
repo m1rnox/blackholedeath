@@ -145,6 +145,8 @@ final class Settings {
 	static int pickSel = 3;
 	static final String[] pickMap = {"", "", "", "", "", "", ""};
 	static float pickSize = 1.0f;
+	static float pickSpeed = 1.0f;
+	static final float[] PICK_SPEEDS = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 2.5f};
 	static final String[] AXE_NAMES = {"Деревянный топор", "Каменный топор", "Медный топор", "Железный топор", "Золотой топор", "Алмазный топор", "Незеритовый топор"};
 	static final float[] KNIFE_SIZES = {0.6f, 0.8f, 1.0f, 1.25f, 1.5f, 2.0f};
 	static boolean arrowShahed = true;
@@ -331,6 +333,7 @@ final class Settings {
 		pickHands = bool(p, "pickHands", pickHands);
 		pickSounds = bool(p, "pickSounds", pickSounds);
 		pickSize = flt(p, "pickSize", pickSize);
+		pickSpeed = Math.max(0.3f, Math.min(4f, flt(p, "pickSpeed", pickSpeed)));
 		pickSel = Math.max(0, Math.min(SWORD_IDS.length - 1, (int) flt(p, "pickSel", pickSel)));
 		for (int i = 0; i < SWORD_IDS.length; i++) {
 			pickMap[i] = p.getProperty("pick_" + SWORD_IDS[i], "");
@@ -475,6 +478,7 @@ final class Settings {
 		p.setProperty("pickHands", String.valueOf(pickHands));
 		p.setProperty("pickSounds", String.valueOf(pickSounds));
 		p.setProperty("pickSize", String.valueOf(pickSize));
+		p.setProperty("pickSpeed", String.valueOf(pickSpeed));
 		p.setProperty("pickSel", String.valueOf(pickSel));
 		for (int i = 0; i < SWORD_IDS.length; i++) {
 			p.setProperty("pick_" + SWORD_IDS[i], pickMap[i]);

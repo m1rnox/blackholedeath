@@ -141,7 +141,7 @@ final class Pickaxes {
 	// и поворот клюшки вокруг шафта (градусы). Шафт идёт по линии через обе руки.
 	private static final int NP = 7;
 
-	static final float[] IDLE = {-0.56f, -0.27f, 0.55f, 0.40f, 0.12f, 1.00f, 60f};
+	static final float[] IDLE = {-0.51f, -0.27f, 0.50f, 0.15f, 0.02f, 0.80f, 60f};
 
 	/** Левая рука держит ближе к рукояти: на какой доле длины шафта от торца. */
 	static final float SL = 0.06f;
@@ -150,23 +150,23 @@ final class Pickaxes {
 	private static final float[][] DRAW = {
 			{0.00f, -0.60f, -1.10f, -0.30f, 0.20f, -0.60f, -0.40f, 0f, 1},
 			{0.17f, -0.55f, -0.40f, 0.00f, 0.30f, 0.20f, 0.10f, 40f, 0},
-			{0.31f, -0.38f, -0.04f, 0.55f, 0.11f, 0.57f, 0.85f, 75f, 0},
-			{0.45f, -0.41f, -0.12f, 0.55f, 0.31f, 0.39f, 1.00f, 70f, 2},
-			{0.60f, -0.58f, -0.29f, 0.55f, 0.45f, 0.15f, 1.00f, 58f, 0},
-			{0.80f, -0.56f, -0.27f, 0.55f, 0.40f, 0.12f, 1.00f, 60f, 0},
+			{0.31f, -0.34f, -0.04f, 0.50f, -0.05f, 0.47f, 0.75f, 75f, 0},
+			{0.45f, -0.37f, -0.11f, 0.50f, 0.12f, 0.28f, 0.80f, 70f, 2},
+			{0.60f, -0.53f, -0.28f, 0.50f, 0.22f, 0.07f, 0.80f, 58f, 0},
+			{0.80f, -0.51f, -0.27f, 0.50f, 0.15f, 0.02f, 0.80f, 60f, 0},
 	};
 
 	static final float DRAW_LEN = 0.80f;
 
 	private static final float[][] SWING = {
 			{0.00f, 0, 0, 0, 0, 0, 0, 0, 0},   // стартовая поза подставляется из текущей
-			{0.12f, -0.49f, -0.21f, 0.55f, 0.24f, 0.30f, 0.95f, 66f, 0},
-			{0.22f, -0.38f, -0.04f, 0.55f, 0.11f, 0.57f, 0.85f, 78f, 1},
-			{0.265f, -0.37f, -0.02f, 0.55f, 0.10f, 0.59f, 0.85f, 78f, 0},
-			{0.31f, -0.34f, -0.12f, 0.55f, 0.37f, -0.32f, 1.00f, 40f, 2},
-			{0.38f, -0.21f, -0.19f, 0.55f, 0.41f, -0.50f, 0.95f, 40f, 0},
-			{0.52f, -0.55f, -0.28f, 0.55f, 0.37f, 0.07f, 1.00f, 55f, 2},
-			{0.72f, -0.56f, -0.27f, 0.55f, 0.40f, 0.12f, 1.00f, 60f, 0},
+			{0.12f, -0.45f, -0.19f, 0.50f, 0.05f, 0.22f, 0.80f, 66f, 0},
+			{0.22f, -0.34f, -0.04f, 0.50f, -0.05f, 0.47f, 0.75f, 78f, 1},
+			{0.265f, -0.33f, -0.02f, 0.50f, -0.06f, 0.49f, 0.75f, 78f, 0},
+			{0.31f, -0.31f, -0.11f, 0.50f, 0.21f, -0.27f, 0.85f, 40f, 2},
+			{0.38f, -0.19f, -0.18f, 0.50f, 0.25f, -0.42f, 0.80f, 40f, 0},
+			{0.52f, -0.50f, -0.25f, 0.50f, 0.15f, 0.00f, 0.80f, 55f, 2},
+			{0.72f, -0.51f, -0.27f, 0.50f, 0.15f, 0.02f, 0.80f, 60f, 0},
 	};
 
 	static final float SWING_LEN = 0.72f, T_IMPACT = 0.31f, T_WHOOSH = 0.13f;
@@ -226,7 +226,7 @@ final class Pickaxes {
 
 	// ------------------------------------------------------------------ рисование
 
-	static final float BASE_SCALE = 1.9f;
+	static final float BASE_SCALE = 1.7f;
 
 	/** Единичный вектор шафта (от торца к головке) по двум рукам. */
 	private static float[] shaftDir(float[] p) {
@@ -238,12 +238,12 @@ final class Pickaxes {
 		return new float[] {dx / l, dy / l, dz / l};
 	}
 
-	private static final float[] SH_L = {-0.55f, -1.40f, 0.20f}, SH_R = {0.55f, -1.40f, 0.20f};
+	private static final float[] SH_L = {-1.00f, -1.10f, 0.20f}, SH_R = {0.85f, -1.10f, 0.20f};
 
 	/** Рука: ящик как в ножах (кожа у кисти, рукав у плеча), растянут от плеча до кулака на шафте. */
 	private static void arm(Gfx g, float[] hand, int side) {
 		float[] sh = side == 0 ? SH_L : SH_R;
-		float ux = hand[0] - sh[0], uy = hand[1] - sh[1], uz = 0.15f;
+		float ux = hand[0] - sh[0], uy = hand[1] - sh[1], uz = 0.25f;
 		float l = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
 		if (l < 0.05f) {
 			return;
@@ -252,7 +252,7 @@ final class Pickaxes {
 		uy /= l;
 		uz /= l;
 		// длина видимого предплечья: не длиннее 0.62 м и не ближе z=0.30 к камере (иначе рука закрывает весь экран)
-		float len = Math.min(l, 0.80f);
+		float len = Math.min(l, 0.95f);
 		if (uz > 0.01f) {
 			len = Math.min(len, Math.max(0f, (hand[2] - 0.42f) / uz));
 		}
@@ -265,7 +265,7 @@ final class Pickaxes {
 		g.m.rotateX((float) Math.acos(Math.max(-1f, Math.min(1f, uy))));
 		float ap = 0.0563f;
 		float k = 0.82f * (0.55f + Math.max(0f, hand[2] - 0.55f) * 0.25f) / 0.55f;
-		g.scale(ap * k, ap * Math.min(1f, len / (ap * 14f)), ap * k);
+		g.scale(ap * k * 0.70f, ap * Math.min(1f, len / (ap * 14f)), ap * k * 0.70f);
 		g.translate(0f, -Knives.armEnd(), 0f);
 		Knives.arm(g, side);
 		g.pop();
@@ -374,6 +374,8 @@ final class Pickaxes {
 	private static final float[] tmp = new float[NP];
 	private static final float[][] swingKeys = new float[SWING.length][];
 	private static boolean sndDraw, sndWhoosh, sndHit;
+	private static long lastSwingStart = -100000L;
+	private static float swingSpd = 1f;
 	private static float lastSwing;
 	private static float sink = 1f;
 	private static boolean active;
@@ -396,7 +398,7 @@ final class Pickaxes {
 			return;
 		}
 		long now = System.nanoTime() / 1_000_000L;
-		if (now - lastHitSound < 90) {
+		if (now - lastHitSound < 60) {
 			return;
 		}
 		lastHitSound = now;
@@ -434,11 +436,21 @@ final class Pickaxes {
 			lastSwing = 0f;
 			System.arraycopy(IDLE, 0, live, 0, NP);
 		}
-		// взмах
-		if (sw > 0.001f && lastSwing <= 0.001f) {
+		// взмах: начало нового взмаха — либо прогресс упал к нулю и снова пошёл, либо сбросился «скачком»
+		// (при непрерывной ломке блоков следующий взмах начинается сразу, без паузы)
+		boolean newSwing = sw > 0.001f && (lastSwing <= 0.001f || sw < lastSwing - 0.25f);
+		if (newSwing) {
 			if (KnifeAssist.isUseSwing(now)) {
 				useT0 = now;
-			} else if (swingT0 < 0 || (now - swingT0) > 420L) {
+			} else if (swingT0 < 0 || (now - swingT0) > 110L) {
+				float spd = Settings.pickSpeed;
+				// спам: чтобы каждый взмах успевал «дойти» до удара (и дать звук), ускоряем при частых кликах
+				float gap = (now - lastSwingStart) / 1000f;
+				if (gap < 0.9f && gap > 0.05f) {
+					spd = Math.min(4f, Math.max(spd, T_IMPACT / (0.8f * gap)));
+				}
+				swingSpd = spd;
+				lastSwingStart = now;
 				swingT0 = now;
 				drawT0 = -1;
 				swingKeys[0] = new float[NP + 2];
@@ -455,21 +467,31 @@ final class Pickaxes {
 		updateView(mc, now);
 		float[] pose = tmp;
 		if (swingT0 >= 0) {
-			float t = (now - swingT0) / 1000f;
+			float t = (now - swingT0) / 1000f * swingSpd;
 			if (t >= SWING_LEN) {
 				swingT0 = -1;
 			} else {
 				sample(swingKeys, t, pose);
 				if (!sndWhoosh && t >= T_WHOOSH) {
 					sndWhoosh = true;
-					playSound(mc, Sounds.PICK_SWING, 0.85f, 0.97f + (float) Math.random() * 0.06f);
+					// по воздуху — тот же звук, что при доставании; по блоку/мобу — звук удара (ниже)
+					double[] hit0 = new double[3];
+					int tk = KnifeAssist.target(mc, hit0);
+					boolean near = false;
+					if (tk == 1 || tk == 2) {
+						double dx = hit0[0] - cam.x, dy = hit0[1] - cam.y, dz = hit0[2] - cam.z;
+						near = dx * dx + dy * dy + dz * dz < (tk == 1 ? 5.3 * 5.3 : 4.6 * 4.6);
+					}
+					if (!near) {
+						playSound(mc, Sounds.PICK_DRAW, 0.9f, 0.97f + (float) Math.random() * 0.06f);
+					}
 				}
 				if (!sndHit && t >= T_IMPACT) {
 					sndHit = true;
 					double[] hit = new double[3];
 					if (KnifeAssist.target(mc, hit) == 1) {
 						double dx = hit[0] - cam.x, dy = hit[1] - cam.y, dz = hit[2] - cam.z;
-						if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3 && now - lastHitSound >= 90) {
+						if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3 && now - lastHitSound >= 60) {
 							lastHitSound = now;
 							playSound(mc, Sounds.PICK_HIT, 1.0f, 0.95f + (float) Math.random() * 0.1f);
 						}
@@ -478,8 +500,8 @@ final class Pickaxes {
 			}
 		}
 		if (swingT0 < 0) {
-			if (drawT0 >= 0 && (now - drawT0) / 1000f < DRAW_LEN) {
-				float t = (now - drawT0) / 1000f;
+			if (drawT0 >= 0 && (now - drawT0) / 1000f * Settings.pickSpeed < DRAW_LEN) {
+				float t = (now - drawT0) / 1000f * Settings.pickSpeed;
 				sample(DRAW, t, pose);
 				if (!sndDraw && t >= 0.04f) {
 					sndDraw = true;

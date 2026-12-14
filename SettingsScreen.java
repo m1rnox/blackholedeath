@@ -258,6 +258,8 @@ public class SettingsScreen extends Screen {
 				l.add(toggle("Звуки (доставание / взмах / удар)", () -> Settings.pickSounds, () -> Settings.pickSounds = !Settings.pickSounds));
 				l.add(choice("Размер кирки", () -> "x" + Settings.pickSize,
 						() -> Settings.pickSize = Settings.next(Settings.pickSize, Settings.KNIFE_SIZES)));
+				l.add(choice("Скорость анимации", () -> "x" + Settings.pickSpeed,
+						() -> Settings.pickSpeed = Settings.next(Settings.pickSpeed, Settings.PICK_SPEEDS)));
 				Item none = choice("Обычный топор (без кирки)", () -> Settings.pickMap[Settings.pickSel].isEmpty() ? "ВЫБРАН" : "",
 						() -> Settings.pickMap[Settings.pickSel] = "");
 				none.selFn = () -> Settings.pickMap[Settings.pickSel].isEmpty();
@@ -272,7 +274,7 @@ public class SettingsScreen extends Screen {
 					l.add(it);
 				}
 				l.add(new Item("Выберите топор в строке выше, затем кирку. Клюшка держится двумя руками;", null, null, null, null));
-				l.add(new Item("при доставании вылетает из-за спины, удар: замах над головой и рубящий удар.", null, null, null, null));
+				l.add(new Item("при доставании вылетает из-за спины. Скорость анимации: x0.5 медленно ... x2.5 быстро.", null, null, null, null));
 			}
 			case SHADER_TAB -> {
 				l.add(choice("Шейдеры (экранные)", () -> Settings.SHADER_NAMES[Settings.shaderLevel],
