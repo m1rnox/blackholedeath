@@ -26,6 +26,7 @@ final class ScreenOverlay {
 		Shaders.extractLook(graphics, w, h);
 		Pvp.extract(graphics, mc);
 		Pvp.extractFlash(graphics, mc);
+		Speedometer.extract(graphics, mc, w, h);
 		Emotes.extract(graphics, mc);
 		MaceFx.extract(graphics, mc);
 

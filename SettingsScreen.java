@@ -226,6 +226,10 @@ public class SettingsScreen extends Screen {
 				l.add(choice("Для какого меча выбираем нож", () -> Settings.SWORD_NAMES[Settings.knifeSel],
 						() -> Settings.knifeSel = (Settings.knifeSel + 1) % Settings.SWORD_IDS.length));
 				l.add(toggle("Руки в первом лице (осмотр: клавиша Z)", () -> Settings.knifeHands, () -> Settings.knifeHands = !Settings.knifeHands));
+				l.add(toggle("Звуки ударов ножа (моб / стена / крит)", () -> Settings.knifeHitSounds, () -> Settings.knifeHitSounds = !Settings.knifeHitSounds));
+				l.add(toggle("Показывать скорость игрока (под прицелом)", () -> Settings.knifeSpeed, () -> Settings.knifeSpeed = !Settings.knifeSpeed));
+				l.add(choice("Единицы скорости", () -> Settings.SPEED_UNITS[Settings.speedUnit],
+						() -> Settings.speedUnit = (Settings.speedUnit + 1) % Settings.SPEED_UNITS.length));
 				l.add(choice("Размер ножа", () -> "x" + Settings.knifeSize,
 						() -> Settings.knifeSize = Settings.next(Settings.knifeSize, Settings.KNIFE_SIZES)));
 				Item none = choice("Обычный меч (без ножа)", () -> Settings.knifeMap[Settings.knifeSel].isEmpty() ? "ВЫБРАН" : "",

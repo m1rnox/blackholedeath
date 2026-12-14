@@ -125,6 +125,13 @@ final class Settings {
 	static boolean hats = true;
 	static boolean knifeOn = false;
 	static boolean knifeHands = true;
+	/** Звуки ударов ножа: по существу, по стене, критический. */
+	static boolean knifeHitSounds = true;
+	/** Показ скорости игрока под прицелом. */
+	static boolean knifeSpeed = false;
+	/** Единицы скорости: 0 блоков/с, 1 км/ч, 2 единицы CS2 в секунду. */
+	static int speedUnit = 0;
+	static final String[] SPEED_UNITS = {"блоков/с", "км/ч", "ед. CS2/с"};
 	static int knifeSel = 6;
 	static final String[] SWORD_IDS = {"wooden", "stone", "copper", "iron", "golden", "diamond", "netherite"};
 	static final String[] SWORD_NAMES = {"Деревянный меч", "Каменный меч", "Медный меч", "Железный меч", "Золотой меч", "Алмазный меч", "Незеритовый меч"};
@@ -304,6 +311,9 @@ final class Settings {
 		hats = bool(p, "hats", hats);
 		knifeOn = bool(p, "knifeOn", knifeOn);
 		knifeHands = bool(p, "knifeHands", knifeHands);
+		knifeHitSounds = bool(p, "knifeHitSounds", knifeHitSounds);
+		knifeSpeed = bool(p, "knifeSpeed", knifeSpeed);
+		speedUnit = Math.max(0, Math.min(2, (int) flt(p, "speedUnit", speedUnit)));
 		knifeSel = Math.max(0, Math.min(SWORD_IDS.length - 1, (int) flt(p, "knifeSel", knifeSel)));
 		for (int i = 0; i < SWORD_IDS.length; i++) {
 			knifeMap[i] = p.getProperty("knife_" + SWORD_IDS[i], "");
@@ -369,6 +379,7 @@ final class Settings {
 		hats = false;
 		hatPlayer = false;
 		knifeOn = false;
+		knifeSpeed = false;
 		arrowShahed = false;
 		maceFx = false;
 		sound = false;
@@ -435,6 +446,9 @@ final class Settings {
 		p.setProperty("hats", String.valueOf(hats));
 		p.setProperty("knifeOn", String.valueOf(knifeOn));
 		p.setProperty("knifeHands", String.valueOf(knifeHands));
+		p.setProperty("knifeHitSounds", String.valueOf(knifeHitSounds));
+		p.setProperty("knifeSpeed", String.valueOf(knifeSpeed));
+		p.setProperty("speedUnit", String.valueOf(speedUnit));
 		p.setProperty("knifeSel", String.valueOf(knifeSel));
 		for (int i = 0; i < SWORD_IDS.length; i++) {
 			p.setProperty("knife_" + SWORD_IDS[i], knifeMap[i]);

@@ -276,10 +276,40 @@ final class Gfx {
 
 	// ------------------------------------------------------------ вершины
 
+	private boolean mir;
+	private float mrx, mry, mrz;
+
+	/** Включает отражение всего рисуемого относительно плоскости, проходящей через камеру (нормаль плоскости r). Для левой руки. */
+	void mirror(float rx, float ry, float rz) {
+		float l = (float) Math.sqrt(rx * rx + ry * ry + rz * rz);
+		if (l < 1e-6f) {
+			mir = false;
+			return;
+		}
+		mrx = rx / l;
+		mry = ry / l;
+		mrz = rz / l;
+		mir = true;
+	}
+
+	void unmirror() {
+		mir = false;
+	}
+
+	private void put(float x, float y, float z, int c) {
+		if (mir) {
+			float d = 2f * (x * mrx + y * mry + z * mrz);
+			x -= d * mrx;
+			y -= d * mry;
+			z -= d * mrz;
+		}
+		vc.addVertex(base, x, y, z).setColor(c);
+	}
+
 	private void vx(float x, float y, float z, int c) {
 		t.set(x, y, z);
 		m.transformPosition(t);
-		vc.addVertex(base, t.x, t.y, t.z).setColor(c);
+		put(t.x, t.y, t.z, c);
 	}
 
 	private float[] mp = new float[0];
@@ -291,6 +321,49 @@ final class Gfx {
 	 * Сетка из треугольников с освещением по нормалям вершин (нормали поворачиваются вместе с костями).
 	 * Обращённые от камеры грани не рисуются.
 	 */
+	// ---- реалистичное освещение ножей: диффузный свет, блики и отражения студийного окружения
+
+	private float vrx = -1f, vry = 0f, vrz = 0f, vux = 0f, vuy = 1f, vuz = 0f, vfx = 0f, vfy = 0f, vfz = 1f;
+
+	/** Оси вида (вправо, вверх, вперёд) в мировых координатах: свет и отражения привязаны к камере, а не к миру. */
+	void viewBasis(float rx, float ry, float rz, float ux, float uy, float uz, float fx, float fy, float fz) {
+		vrx = rx;
+		vry = ry;
+		vrz = rz;
+		vux = ux;
+		vuy = uy;
+		vuz = uz;
+		vfx = fx;
+		vfy = fy;
+		vfz = fz;
+	}
+
+	private static float sm(float a, float b, float x) {
+		float t = Math.max(0f, Math.min(1f, (x - a) / (b - a)));
+		return t * t * (3f - 2f * t);
+	}
+
+	private static float pow8(float x) {
+		x *= x;
+		x *= x;
+		return x * x;
+	}
+
+	/** Студийное окружение: небо светлее земли, большая софтбокс-лампа сверху справа и длинная полоса слева. */
+	private static float env(float rr, float ru, float rf) {
+		float up = sm(-0.6f, 0.9f, ru);
+		float e = 0.10f + 0.32f * up;
+		float back = Math.max(0f, -rf);
+		e += 0.52f * back * (0.55f + 0.45f * up);                                    // широкая стена-отражатель за камерой
+		float d1 = Math.max(0f, rr * 0.50f + ru * 0.62f + rf * -0.60f);               // софтбокс сверху справа
+		float d2 = Math.max(0f, rr * -0.78f + ru * 0.12f + rf * -0.61f);              // полоса слева
+		float d3 = Math.max(0f, rr * 0.10f + ru * 0.97f + rf * 0.22f);                // потолок
+		float d4 = Math.max(0f, rf * 0.95f + ru * 0.2f);                              // контровой сзади
+		float p1 = pow8(pow8(d1)), p2 = pow8(pow8(d2));
+		e += 1.25f * p1 + 0.95f * p2 + 0.45f * pow8(d3) * pow8(d3) + 0.4f * pow8(d4);
+		return e;
+	}
+
 	void meshShaded(float[] pos, float[] nor, int[] col, short[] idx, int tris, float amb, float dif) {
 		int nv = pos.length / 3;
 		if (mp.length < nv * 3) {
@@ -300,8 +373,10 @@ final class Gfx {
 		}
 		float m00 = m.m00(), m01 = m.m01(), m02 = m.m02(), m10 = m.m10(), m11 = m.m11(), m12 = m.m12();
 		float m20 = m.m20(), m21 = m.m21(), m22 = m.m22(), m30 = m.m30(), m31 = m.m31(), m32 = m.m32();
-		float ll = (float) Math.sqrt(KLX * KLX + KLY * KLY + KLZ * KLZ);
-		float lx = KLX / ll, ly = KLY / ll, lz = KLZ / ll;
+		// источники света в осях вида (вправо, вверх, вперёд): ключевой, заполняющий, контровой
+		final float k1r = 0.40f, k1u = 0.74f, k1f = -0.54f;
+		final float k2r = -0.62f, k2u = 0.18f, k2f = -0.76f;
+		final float k3r = -0.25f, k3u = 0.45f, k3f = 0.86f;
 		for (int v = 0; v < nv; v++) {
 			float x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
 			float px = m00 * x + m10 * y + m20 * z + m30;
@@ -315,20 +390,67 @@ final class Gfx {
 			float ny = m01 * ox + m11 * oy + m21 * oz;
 			float nz = m02 * ox + m12 * oy + m22 * oz;
 			float nl = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
-			float d = 0f;
-			if (nl > 1e-6f) {
-				d = Math.max(0f, (nx * lx + ny * ly + nz * lz) / nl);
-				float pl = (float) Math.sqrt(px * px + py * py + pz * pz);
-				mfront[v] = (nx * px + ny * py + nz * pz) / nl < 0.35f * pl;
-			} else {
-				mfront[v] = true;
-			}
-			float sh = amb + dif * d;
+			float pl = (float) Math.sqrt(px * px + py * py + pz * pz);
 			int c = col[v];
-			int r = Math.min(255, (int) (((c >> 16) & 255) * sh));
-			int gr = Math.min(255, (int) (((c >> 8) & 255) * sh));
-			int b = Math.min(255, (int) ((c & 255) * sh));
-			mcol[v] = (c & 0xFF000000) | (r << 16) | (gr << 8) | b;
+			if (nl < 1e-6f || pl < 1e-6f) {
+				mfront[v] = true;
+				mcol[v] = c;
+				continue;
+			}
+			nx /= nl;
+			ny /= nl;
+			nz /= nl;
+			float vx = -px / pl, vy = -py / pl, vz = -pz / pl;           // на камеру
+			float ndv = nx * vx + ny * vy + nz * vz;
+			mfront[v] = -ndv < 0.35f;
+			float adv = Math.abs(ndv);
+			// всё в осях вида
+			float nR = nx * vrx + ny * vry + nz * vrz, nU = nx * vux + ny * vuy + nz * vuz, nF = nx * vfx + ny * vfy + nz * vfz;
+			float vR = vx * vrx + vy * vry + vz * vrz, vU = vx * vux + vy * vuy + vz * vuz, vF = vx * vfx + vy * vfy + vz * vfz;
+			float sgn = ndv < 0f ? -1f : 1f;
+			nR *= sgn;
+			nU *= sgn;
+			nF *= sgn;
+			// цвет основы
+			float r = ((c >> 16) & 255) / 255f, gr = ((c >> 8) & 255) / 255f, b = (c & 255) / 255f;
+			float mx = Math.max(r, Math.max(gr, b)), mn = Math.min(r, Math.min(gr, b));
+			float lum = 0.299f * r + 0.587f * gr + 0.114f * b;
+			float sat = mx > 1e-4f ? (mx - mn) / mx : 0f;
+			// металл: серые светлые области (сталь); покраска и дерево блестят слабее
+			float metal = (1f - sm(0.10f, 0.38f, sat)) * sm(0.14f, 0.40f, lum);
+			metal = Math.max(metal, 0.18f * sm(0.25f, 0.5f, lum));
+			// диффузный свет (с обёрткой, чтобы тени были мягкими)
+			float d1 = nR * k1r + nU * k1u + nF * k1f, d2 = nR * k2r + nU * k2u + nF * k2f, d3 = nR * k3r + nU * k3u + nF * k3f;
+			float lit = 0.34f + 0.62f * Math.max(0f, d1 * 0.8f + 0.2f) + 0.26f * Math.max(0f, d2) + 0.22f * Math.max(0f, d3);
+			float dk = 1f - 0.58f * metal;
+			// отражение вида в окружении
+			float k2d = 2f * adv;
+			float rr = k2d * nR - vR, ru = k2d * nU - vU, rf = k2d * nF - vF;
+			float fres = 0.04f + 0.50f * metal;
+			float fr = 1f - adv;
+			fr = fr * fr * fr * fr * fr;
+			float F = fres + (1f - fres) * fr;
+			float refl = env(rr, ru, rf) * F * (0.30f + 0.95f * metal);
+			// блик ключевого света
+			float hR = k1r + vR, hU = k1u + vU, hF = k1f + vF;
+			float hl = (float) Math.sqrt(hR * hR + hU * hU + hF * hF);
+			float nh = hl > 1e-4f ? Math.max(0f, (nR * hR + nU * hU + nF * hF) / hl) : 0f;
+			float n2 = nh * nh;
+			n2 *= n2;
+			n2 *= n2;
+			n2 *= n2;
+			float spec = n2 * n2 * (0.55f + 1.4f * metal) + n2 * (0.10f + 0.25f * metal);
+			float tr = 1f + (r - 1f) * metal, tg = 1f + (gr - 1f) * metal, tb = 1f + (b - 1f) * metal;  // тон отражения
+			float or = r * dk * lit + (refl + spec * 0.6f) * tr;
+			float og = gr * dk * lit + (refl + spec * 0.6f) * tg;
+			float ob = b * dk * lit + (refl + spec * 0.6f) * tb;
+			// мягкое ограничение, чтобы блики не выжигали цвет в плоский белый
+			or = or / (1f + 0.18f * or) * 1.14f;
+			og = og / (1f + 0.18f * og) * 1.14f;
+			ob = ob / (1f + 0.18f * ob) * 1.14f;
+			int ir = Math.min(255, Math.max(0, (int) (or * 255f))), ig = Math.min(255, Math.max(0, (int) (og * 255f))),
+					ib = Math.min(255, Math.max(0, (int) (ob * 255f)));
+			mcol[v] = (c & 0xFF000000) | (ir << 16) | (ig << 8) | ib;
 		}
 		for (int t = 0; t < tris; t++) {
 			int a = idx[t * 3] & 0xFFFF, b = idx[t * 3 + 1] & 0xFFFF, c = idx[t * 3 + 2] & 0xFFFF;
@@ -341,10 +463,10 @@ final class Gfx {
 	}
 
 	private void raw(int a, int b, int c) {
-		vc.addVertex(base, mp[a * 3], mp[a * 3 + 1], mp[a * 3 + 2]).setColor(mcol[a]);
-		vc.addVertex(base, mp[b * 3], mp[b * 3 + 1], mp[b * 3 + 2]).setColor(mcol[b]);
-		vc.addVertex(base, mp[c * 3], mp[c * 3 + 1], mp[c * 3 + 2]).setColor(mcol[c]);
-		vc.addVertex(base, mp[c * 3], mp[c * 3 + 1], mp[c * 3 + 2]).setColor(mcol[c]);
+		put(mp[a * 3], mp[a * 3 + 1], mp[a * 3 + 2], mcol[a]);
+		put(mp[b * 3], mp[b * 3 + 1], mp[b * 3 + 2], mcol[b]);
+		put(mp[c * 3], mp[c * 3 + 1], mp[c * 3 + 2], mcol[c]);
+		put(mp[c * 3], mp[c * 3 + 1], mp[c * 3 + 2], mcol[c]);
 	}
 
 	/** Умножает текущую матрицу на: v' = P*v - cen (P — 3x3 по строкам). */
@@ -431,7 +553,7 @@ final class Gfx {
 	}
 
 	private void raw(int i) {
-		vc.addVertex(base, sx[i], sy[i], sz[i]).setColor(sc[i]);
+		put(sx[i], sy[i], sz[i], sc[i]);
 	}
 
 	static float noise(float lat, float lon, float seed, float time) {

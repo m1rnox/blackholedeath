@@ -349,6 +349,11 @@ final class Knives {
 	private static int inspectN, meleeN;
 	private static float lastSwing;
 
+	/** Нож сейчас показывается (в руке выбранный меч и ножи включены). */
+	static boolean shown() {
+		return curId != null && Settings.knifeOn && !Settings.vanilla;
+	}
+
 	/** Запуск анимации осмотра ножа (клавиша Z). */
 	static void inspect() {
 		if (Settings.vanilla || !Settings.knifeOn) {
@@ -1422,9 +1427,7 @@ final class Knives {
 
 	private static net.minecraft.world.item.Item[] swordItems;
 
-	/** Номер вида меча в руке (по Settings.SWORD_IDS) или -1. */
-	private static int heldSword(Minecraft mc) {
-		var s = mc.player.getMainHandItem();
+	private static int swordIndex(net.minecraft.world.item.ItemStack s) {
 		if (s == null) {
 			return -1;
 		}
@@ -1438,6 +1441,24 @@ final class Knives {
 			}
 		}
 		return -1;
+	}
+
+	/** Нож во второй руке (клавиша F) или основная рука левая: рисуем зеркально. */
+	private static boolean offhandKnife;
+
+	/** Номер вида меча в руке (по Settings.SWORD_IDS) или -1. Сначала основная рука, потом вторая. */
+	private static int heldSword(Minecraft mc) {
+		offhandKnife = false;
+		int main = swordIndex(mc.player.getMainHandItem());
+		if (main >= 0 && !Settings.knifeMap[main].isEmpty()) {
+			return main;
+		}
+		int off = swordIndex(mc.player.getOffhandItem());
+		if (off >= 0 && !Settings.knifeMap[off].isEmpty()) {
+			offhandKnife = true;
+			return off;
+		}
+		return main;
 	}
 
 	private static java.lang.reflect.Method attackAnimM;
@@ -1456,6 +1477,24 @@ final class Knives {
 			attackAnimM = null;
 		}
 		return 0f;
+	}
+
+	/** Свет и отражения привязываются к камере: оси вида (вправо, вверх, вперёд) по углам взгляда. */
+	static void setBasis(Gfx g, float yawDeg, float pitchDeg) {
+		double yaw = Math.toRadians(yawDeg), pitch = Math.toRadians(pitchDeg);
+		double cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
+		double fx = -sy * cp, fy = -sp, fz = cy * cp;
+		double rx = -cy, ry = 0.0, rz = -sy;
+		double ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
+		g.viewBasis((float) rx, (float) ry, (float) rz, (float) ux, (float) uy, (float) uz, (float) fx, (float) fy, (float) fz);
+	}
+
+	private static long useStart = -100000L;
+
+	/** 0..1: короткое движение «нажатия» (после правой кнопки на двери, сундуке и т.п.). */
+	private static float useBump(long now) {
+		float u = (now - useStart) / 320f;
+		return u < 0f || u >= 1f ? 0f : (float) Math.sin(Math.PI * u);
 	}
 
 	private static float lerpAngle(float a, float b, float t) {
@@ -1489,6 +1528,8 @@ final class Knives {
 		}
 		float a = Tracker.alpha(now);
 		float swing = attackAnim(mc, a);
+		KnifeAssist.pollKeys(mc, now);
+		boolean left = offhandKnife ^ KnifeAssist.mainArmLeft(mc);
 
 		// события анимации
 		if (!e.id.equals(curId)) {
@@ -1509,8 +1550,20 @@ final class Knives {
 			}
 		}
 		if (swing > 0.001f && lastSwing <= 0.001f) {
-			String nm = "melee_" + (1 + meleeN++ % 3);
-			play(m, nm, now);
+			if (KnifeAssist.isUseSwing(now)) {
+				// открыл дверь/сундук, поставил блок: нож не бьёт, а делает короткое «нажатие»
+				useStart = now;
+			} else {
+				String nm = "melee_" + (1 + meleeN++ % 3);
+				play(m, nm, now);
+				double[] hit = new double[3];
+				if (KnifeAssist.target(mc, hit) == 1) {
+					double dx = hit[0] - cam.x, dy = hit[1] - cam.y, dz = hit[2] - cam.z;
+					if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3) {
+						KnifeAssist.onSwingAtWall(mc, hit);
+					}
+				}
+			}
 		}
 		lastSwing = swing;
 		Anim an = anim(m, curAnim);
@@ -1531,7 +1584,7 @@ final class Knives {
 		fireSounds(mc, (now - animStart) / 1000f);
 
 		Tracker.Snap p = Tracker.PLAYER;
-		boolean first = mc.player.getEyePosition().distanceToSqr(cam) < 1.0;
+		boolean first = KnifeAssist.firstPerson(mc, cam);
 		float size = Settings.knifeSize;
 		float oldAmbient = g.ambient;
 		g.ambient = 1f;
@@ -1547,9 +1600,21 @@ final class Knives {
 			g.rotY(-(float) Math.toRadians(yaw));
 			g.rotX((float) Math.toRadians(pitch));
 			// нож не должен лезть в стены: рядом с препятствием весь вид уменьшается к камере (на экране выглядит так же)
-			float sinkT = sinkTarget(mc, cam);
-			sink += (sinkT - sink) * 0.4f;
+			setBasis(g, yaw, pitch);
+			float sinkT = Math.min(sinkTarget(mc, cam), KnifeAssist.clearScale(mc, cam, yaw, pitch));
+			sink += (sinkT - sink) * (sinkT < sink ? 0.75f : 0.25f);
 			g.scale(sink, sink, sink);
+			float ub = useBump(now);
+			if (ub > 0f) {
+				// «открываю»: рука с ножом слегка опускается и подаётся вперёд, без взмаха
+				g.translate(0f, -0.07f * ub, 0.11f * ub);
+				g.rotX(0.2f * ub);
+				g.rotZ((left ? -0.07f : 0.07f) * ub);
+			}
+			if (left) {
+				double yr = Math.toRadians(yaw);
+				g.mirror((float) -Math.cos(yr), 0f, (float) -Math.sin(yr));
+			}
 			g.translate(VIEW_X, VIEW_Y, VIEW_Z);
 			float k = size * 0.9f / 16f;
 			g.scale(k, k, -k);
@@ -1568,15 +1633,16 @@ final class Knives {
 			for (int r : m.roots) {
 				drawBone(g, m, cols, r, an, t, Settings.knifeHands);
 			}
+			g.unmirror();
 		} else {
 			double px = p.x(a), py = p.y(a), pz = p.z(a);
 			g.world(px, py, pz);
 			g.rotY(-(float) Math.toRadians(Tracker.bodyYaw));
 			boolean sneak = mc.player.isShiftKeyDown();
 			float sw = (float) Math.sin(Math.min(1f, swing) * Math.PI);
-			g.translate(-0.36f, sneak ? 0.95f : 1.08f, 0.34f);
+			g.translate(left ? 0.36f : -0.36f, sneak ? 0.95f : 1.08f, 0.34f);
 			g.rotX(-0.15f - 1.1f * sw);
-			g.rotY(0.1f);
+			g.rotY(left ? -0.1f : 0.1f);
 			float k = size * 0.034f;
 			g.scale(k, k, k);
 			g.mulAlign(m.align, m.cen);

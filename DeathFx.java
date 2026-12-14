@@ -54,6 +54,7 @@ final class DeathFx {
 			if (mc.player != null && player == mc.player) {
 				lastAttackedId = entity.getId();
 				Pvp.onAttack(entity);
+				KnifeAssist.onAttackEntity(mc, entity);
 				MaceFx.onAttack(mc, entity, currentTick);
 				lastAttackTick = currentTick;
 			}
