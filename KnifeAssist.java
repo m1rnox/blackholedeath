@@ -334,6 +334,11 @@ final class KnifeAssist {
 	 * Если всё свободно, вернёт 1. На экране при уменьшении к камере всё выглядит так же.
 	 */
 	static float clearScale(Minecraft mc, Vec3 cam, float yawDeg, float pitchDeg) {
+		return clearScale(mc, cam, yawDeg, pitchDeg, SAMPLES);
+	}
+
+	/** То же, но по своим точкам (вправо, вверх, вперёд от камеры, в блоках): для длинных предметов вроде кирки. */
+	static float clearScale(Minecraft mc, Vec3 cam, float yawDeg, float pitchDeg, float[][] samples) {
 		try {
 			if (mc.level == null || mc.player == null) {
 				return 1f;
@@ -350,7 +355,7 @@ final class KnifeAssist {
 			double rx = -cy, ry = 0.0, rz = -sy;
 			double ux = ry * fz - rz * fy, uy = rz * fx - rx * fz, uz = rx * fy - ry * fx;
 			float min = 1f;
-			for (float[] s : SAMPLES) {
+			for (float[] s : samples) {
 				double ox = rx * s[0] + ux * s[1] + fx * s[2];
 				double oy = ry * s[0] + uy * s[1] + fy * s[2];
 				double oz = rz * s[0] + uz * s[1] + fz * s[2];

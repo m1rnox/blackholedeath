@@ -68,5 +68,12 @@
  "key.blackholedeath.kb_netherite_3": "netherite bit 3 (service)",
  "key.blackholedeath.kb_netherite_4": "netherite bit 4 (service)",
  "key.blackholedeath.kb_netherite_5": "netherite bit 5 (service)",
- "key.category.blackholedeath.hidden": "Black Hole Death (service, do not bind)"
+ "key.category.blackholedeath.hidden": "Black Hole Death (service, do not bind)",
+ "key.blackholedeath.pick_wooden": "Pickaxe switch: wooden (do not bind)",
+ "key.blackholedeath.pick_stone": "Pickaxe switch: stone (do not bind)",
+ "key.blackholedeath.pick_copper": "Pickaxe switch: copper (do not bind)",
+ "key.blackholedeath.pick_iron": "Pickaxe switch: iron (do not bind)",
+ "key.blackholedeath.pick_golden": "Pickaxe switch: golden (do not bind)",
+ "key.blackholedeath.pick_diamond": "Pickaxe switch: diamond (do not bind)",
+ "key.blackholedeath.pick_netherite": "Pickaxe switch: netherite (do not bind)"
 }

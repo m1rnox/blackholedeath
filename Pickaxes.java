@@ -1,0 +1,543 @@
+package com.blackholedeath;
+
+import java.io.InputStream;
+import java.nio.ByteBuffer;
+import java.util.zip.Inflater;
+
+import net.minecraft.client.Minecraft;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.Vec3;
+
+/**
+ * Кирки: объёмная 3D-модель клюшки-«Драйвера» (из Fortnite) вместо топора в руках.
+ * Две руки держат шафт, клюшка наклонена вверх от левой стороны; при доставании она вылетает из-за спины,
+ * удар: замах над головой, рубящий удар, возврат. Модель (pickaxe_driver.bin) считана из сгенерированной сетки с цветами вершин.
+ */
+final class Pickaxes {
+	private Pickaxes() { }
+
+	static final String DRIVER = "driver";
+	static final String[] NAMES = {"Драйвер"};
+	static final String[] IDS = {DRIVER};
+
+	// ------------------------------------------------------------------ модель
+
+	static final class Part {
+		String name;
+		float[] pos, nor;
+		int[] col;
+		byte[] mat;
+		short[] idx;
+		int tris;
+	}
+
+	private static Part[] parts;
+	private static boolean failed;
+	static float gripTop = 0.235f, shaftTop = 1.035f, neckTop = 1.135f;
+
+	static synchronized boolean ensure() {
+		if (parts != null) {
+			return true;
+		}
+		if (failed) {
+			return false;
+		}
+		try (InputStream in = Pickaxes.class.getResourceAsStream("/assets/blackholedeath/pickaxes/driver.bin")) {
+			if (in == null) {
+				failed = true;
+				return false;
+			}
+			byte[] z = in.readAllBytes();
+			Inflater inf = new Inflater();
+			inf.setInput(z);
+			java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream(z.length * 6);
+			byte[] tmp = new byte[1 << 16];
+			while (!inf.finished()) {
+				int n = inf.inflate(tmp);
+				if (n == 0 && (inf.needsInput() || inf.needsDictionary())) {
+					break;
+				}
+				bo.write(tmp, 0, n);
+			}
+			inf.end();
+			ByteBuffer b = ByteBuffer.wrap(bo.toByteArray());
+			b.position(4);
+			int n = b.getShort() & 0xFFFF;
+			Part[] ps = new Part[n];
+			for (int i = 0; i < n; i++) {
+				Part p = new Part();
+				byte[] nm = new byte[b.getShort() & 0xFFFF];
+				b.get(nm);
+				p.name = new String(nm, java.nio.charset.StandardCharsets.UTF_8);
+				int nv = b.getInt(), nt = b.getInt();
+				p.pos = new float[nv * 3];
+				p.nor = new float[nv * 3];
+				p.col = new int[nv];
+				p.mat = new byte[nv];
+				p.idx = new short[nt * 3];
+				p.tris = nt;
+				for (int k = 0; k < nv * 3; k++) {
+					p.pos[k] = b.getShort() / 10000f;
+				}
+				for (int k = 0; k < nv * 3; k++) {
+					p.nor[k] = b.get() / 127f;
+				}
+				for (int k = 0; k < nv; k++) {
+					p.col[k] = b.getInt();
+				}
+				b.get(p.mat);
+				for (int k = 0; k < nt * 3; k++) {
+					p.idx[k] = b.getShort();
+				}
+				ps[i] = p;
+			}
+			gripTop = b.getFloat();
+			shaftTop = b.getFloat();
+			neckTop = b.getFloat();
+			parts = ps;
+			return true;
+		} catch (Throwable t) {
+			failed = true;
+			return false;
+		}
+	}
+
+	// ------------------------------------------------------------------ предметы
+
+	private static Item[] axes;
+
+	/** Номер топора (по Settings.SWORD_IDS: дерево, камень, медь, железо, золото, алмаз, незерит) или -1. */
+	private static int axeIndex(ItemStack s) {
+		if (s == null) {
+			return -1;
+		}
+		if (axes == null) {
+			axes = new Item[] {Items.WOODEN_AXE, Items.STONE_AXE, Items.COPPER_AXE, Items.IRON_AXE, Items.GOLDEN_AXE,
+					Items.DIAMOND_AXE, Items.NETHERITE_AXE};
+		}
+		for (int i = 0; i < axes.length; i++) {
+			if (s.is(axes[i])) {
+				return i;
+			}
+		}
+		return -1;
+	}
+
+	private static int heldAxe(Minecraft mc) {
+		int i = axeIndex(mc.player.getMainHandItem());
+		return i >= 0 && !Settings.pickMap[i].isEmpty() ? i : -1;
+	}
+
+	/** Код кирки для клавиши подмены модели топора в инвентаре и руке (0 — нет). */
+	static int code(String id) {
+		return id != null && !id.isEmpty() ? 1 : 0;
+	}
+
+	// ------------------------------------------------------------------ позы
+	// Поза: {Lx, Ly, Lz, Rx, Ry, Rz, roll}: где левая и правая рука (в кадре камеры: вправо, вверх, вперёд; блоки)
+	// и поворот клюшки вокруг шафта (градусы). Шафт идёт по линии через обе руки.
+	private static final int NP = 7;
+
+	static final float[] IDLE = {-0.56f, -0.27f, 0.55f, 0.40f, 0.12f, 1.00f, 60f};
+
+	/** Левая рука держит ближе к рукояти: на какой доле длины шафта от торца. */
+	static final float SL = 0.06f;
+
+	// ключ: {t, 7 значений позы, easing к следующему ключу}; easing: 0 плавно, 1 разгон, 2 торможение, 3 линейно, 4 с «пружиной»
+	private static final float[][] DRAW = {
+			{0.00f, -0.60f, -1.10f, -0.30f, 0.20f, -0.60f, -0.40f, 0f, 1},
+			{0.17f, -0.55f, -0.40f, 0.00f, 0.30f, 0.20f, 0.10f, 40f, 0},
+			{0.31f, -0.38f, -0.04f, 0.55f, 0.11f, 0.57f, 0.85f, 75f, 0},
+			{0.45f, -0.41f, -0.12f, 0.55f, 0.31f, 0.39f, 1.00f, 70f, 2},
+			{0.60f, -0.58f, -0.29f, 0.55f, 0.45f, 0.15f, 1.00f, 58f, 0},
+			{0.80f, -0.56f, -0.27f, 0.55f, 0.40f, 0.12f, 1.00f, 60f, 0},
+	};
+
+	static final float DRAW_LEN = 0.80f;
+
+	private static final float[][] SWING = {
+			{0.00f, 0, 0, 0, 0, 0, 0, 0, 0},   // стартовая поза подставляется из текущей
+			{0.12f, -0.49f, -0.21f, 0.55f, 0.24f, 0.30f, 0.95f, 66f, 0},
+			{0.22f, -0.38f, -0.04f, 0.55f, 0.11f, 0.57f, 0.85f, 78f, 1},
+			{0.265f, -0.37f, -0.02f, 0.55f, 0.10f, 0.59f, 0.85f, 78f, 0},
+			{0.31f, -0.34f, -0.12f, 0.55f, 0.37f, -0.32f, 1.00f, 40f, 2},
+			{0.38f, -0.21f, -0.19f, 0.55f, 0.41f, -0.50f, 0.95f, 40f, 0},
+			{0.52f, -0.55f, -0.28f, 0.55f, 0.37f, 0.07f, 1.00f, 55f, 2},
+			{0.72f, -0.56f, -0.27f, 0.55f, 0.40f, 0.12f, 1.00f, 60f, 0},
+	};
+
+	static final float SWING_LEN = 0.72f, T_IMPACT = 0.31f, T_WHOOSH = 0.13f;
+
+	private static float ease(int type, float u) {
+		u = Math.max(0f, Math.min(1f, u));
+		switch (type) {
+			case 1:
+				return (float) Math.pow(u, 2.3);
+			case 2:
+				return 1f - (float) Math.pow(1f - u, 2.3);
+			case 3:
+				return u;
+			case 4: {
+				float c1 = 1.7f, c3 = c1 + 1f, v = u - 1f;
+				return 1f + c3 * v * v * v + c1 * v * v;
+			}
+			default:
+				return u * u * (3f - 2f * u);
+		}
+	}
+
+	static void sample(float[][] k, float t, float[] out) {
+		int n = k.length;
+		if (t <= k[0][0]) {
+			System.arraycopy(k[0], 1, out, 0, NP);
+			return;
+		}
+		for (int i = 0; i < n - 1; i++) {
+			if (t < k[i + 1][0]) {
+				float u = (t - k[i][0]) / (k[i + 1][0] - k[i][0]);
+				float e = ease((int) k[i][NP + 1], u);
+				for (int j = 0; j < NP; j++) {
+					out[j] = k[i][1 + j] + (k[i + 1][1 + j] - k[i][1 + j]) * e;
+				}
+				return;
+			}
+		}
+		System.arraycopy(k[n - 1], 1, out, 0, NP);
+	}
+
+	/** Поза для картинок-превью и проверки: имя анимации и время в секундах. */
+	static float[] poseAt(String anim, float t) {
+		float[] o = new float[NP];
+		switch (anim) {
+			case "draw" -> sample(DRAW, t, o);
+			case "swing" -> {
+				float[][] k = SWING.clone();
+				k[0] = new float[NP + 2];
+				System.arraycopy(IDLE, 0, k[0], 1, NP);
+				sample(k, t, o);
+			}
+			default -> System.arraycopy(IDLE, 0, o, 0, NP);
+		}
+		return o;
+	}
+
+	// ------------------------------------------------------------------ рисование
+
+	static final float BASE_SCALE = 1.9f;
+
+	/** Единичный вектор шафта (от торца к головке) по двум рукам. */
+	private static float[] shaftDir(float[] p) {
+		float dx = p[3] - p[0], dy = p[4] - p[1], dz = p[5] - p[2];
+		float l = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+		if (l < 1e-4f) {
+			return new float[] {0f, 1f, 0f};
+		}
+		return new float[] {dx / l, dy / l, dz / l};
+	}
+
+	private static final float[] SH_L = {-0.55f, -1.40f, 0.20f}, SH_R = {0.55f, -1.40f, 0.20f};
+
+	/** Рука: ящик как в ножах (кожа у кисти, рукав у плеча), растянут от плеча до кулака на шафте. */
+	private static void arm(Gfx g, float[] hand, int side) {
+		float[] sh = side == 0 ? SH_L : SH_R;
+		float ux = hand[0] - sh[0], uy = hand[1] - sh[1], uz = 0.15f;
+		float l = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
+		if (l < 0.05f) {
+			return;
+		}
+		ux /= l;
+		uy /= l;
+		uz /= l;
+		// длина видимого предплечья: не длиннее 0.62 м и не ближе z=0.30 к камере (иначе рука закрывает весь экран)
+		float len = Math.min(l, 0.80f);
+		if (uz > 0.01f) {
+			len = Math.min(len, Math.max(0f, (hand[2] - 0.42f) / uz));
+		}
+		if (len < 0.12f || hand[1] / Math.max(0.05f, hand[2]) > 0.62f) {
+			return;
+		}
+		g.push();
+		g.translate(hand[0] + ux * 0.07f, hand[1] + uy * 0.07f, hand[2] + uz * 0.07f);
+		g.m.rotateY((float) Math.atan2(ux, uz));
+		g.m.rotateX((float) Math.acos(Math.max(-1f, Math.min(1f, uy))));
+		float ap = 0.0563f;
+		float k = 0.82f * (0.55f + Math.max(0f, hand[2] - 0.55f) * 0.25f) / 0.55f;
+		g.scale(ap * k, ap * Math.min(1f, len / (ap * 14f)), ap * k);
+		g.translate(0f, -Knives.armEnd(), 0f);
+		Knives.arm(g, side);
+		g.pop();
+	}
+
+	// Позы заданы в метрах для экрана 16:9 и FOV 70. Под реальный размер окна и FOV руки сдвигаются по экрану
+	// пропорционально, чтобы кулаки всегда стояли у левого и правого края.
+	private static float aspect = 16f / 9f, tanHalf = (float) Math.tan(Math.toRadians(35));
+	private static long lastView = -100000L;
+	private static final float REF_TANA = (float) (Math.tan(Math.toRadians(35)) * 16.0 / 9.0), REF_TAN = (float) Math.tan(Math.toRadians(35));
+
+	private static void updateView(Minecraft mc, long now) {
+		if (now - lastView < 500L) {
+			return;
+		}
+		lastView = now;
+		try {
+			Object win = mc.getClass().getMethod("getWindow").invoke(mc);
+			int w = ((Number) win.getClass().getMethod("getWidth").invoke(win)).intValue();
+			int h = ((Number) win.getClass().getMethod("getHeight").invoke(win)).intValue();
+			if (w > 0 && h > 0) {
+				aspect = Math.max(1f, Math.min(3.5f, (float) w / h));
+			}
+		} catch (Throwable ignore) {
+		}
+		try {
+			Object opts = mc.getClass().getField("options").get(mc);
+			Object fo = opts.getClass().getMethod("fov").invoke(opts);
+			Object v = fo.getClass().getMethod("get").invoke(fo);
+			double f = ((Number) v).doubleValue();
+			if (f >= 30 && f <= 130) {
+				tanHalf = (float) Math.tan(Math.toRadians(f / 2));
+			}
+		} catch (Throwable ignore) {
+		}
+	}
+
+	private static float[] scaled(float[] p) {
+		float[] o = p.clone();
+		float fx = aspect * tanHalf / REF_TANA, fy = tanHalf / REF_TAN;
+		o[0] *= fx;
+		o[3] *= fx;
+		o[1] *= fy;
+		o[4] *= fy;
+		return o;
+	}
+
+	/** Рисует клюшку и руки по позе в кадре камеры (вправо, вверх, вперёд). Размер: множитель к BASE_SCALE. */
+	static void drawPose(Gfx g, float[] p, boolean hands, float size) {
+		if (!ensure()) {
+			return;
+		}
+		float sc = BASE_SCALE * size;
+		p = hands ? scaled(p) : p;
+		float[] d = shaftDir(p);
+		float back = SL * shaftTop * sc;
+		float bx = p[0] - d[0] * back, by = p[1] - d[1] * back, bz = p[2] - d[2] * back;
+		if (hands && Settings.pickHands) {
+			arm(g, new float[] {p[0], p[1], p[2]}, 0);
+			arm(g, new float[] {p[3], p[4], p[5]}, 1);
+		}
+		g.push();
+		g.translate(bx, by, bz);
+		g.m.rotateY((float) Math.atan2(d[0], d[2]));
+		g.m.rotateX((float) Math.acos(Math.max(-1f, Math.min(1f, d[1]))));
+		g.m.rotateY((float) Math.toRadians(p[6]));
+		g.scale(sc, sc, sc);
+		for (Part pt : parts) {
+			// в майнкрафтовских руках-ящиках настоящая тонкая трубка терялась бы: древко и рукоять делаем плотнее
+			float th = "grip".equals(pt.name) ? 1.45f : "shaft".equals(pt.name) ? 1.25f : 1f;
+			if (th != 1f) {
+				g.push();
+				g.scale(th, 1f, th);
+			}
+			g.meshShaded(pt.pos, pt.nor, pt.col, pt.mat, pt.idx, pt.tris, 0.58f, 0.5f);
+			if (th != 1f) {
+				g.pop();
+			}
+		}
+		g.pop();
+	}
+
+	/** Точки клюшки (вправо, вверх, вперёд от камеры) для проверки близости стен. */
+	private static float[][] clearPts(float[] p, float size) {
+		float sc = BASE_SCALE * size;
+		p = scaled(p);
+		float[] d = shaftDir(p);
+		float back = SL * shaftTop * sc;
+		float bx = p[0] - d[0] * back, by = p[1] - d[1] * back, bz = p[2] - d[2] * back;
+		float[] ys = {0.4f, 0.7f, 1.0f, 1.2f};
+		float[][] o = new float[ys.length][3];
+		for (int i = 0; i < ys.length; i++) {
+			float l = ys[i] * sc;
+			o[i][0] = bx + d[0] * l;
+			o[i][1] = by + d[1] * l;
+			o[i][2] = bz + d[2] * l;
+		}
+		return o;
+	}
+
+	// ------------------------------------------------------------------ состояние и событие
+
+	private static int cur = -1;
+	private static long drawT0 = -1, swingT0 = -1, useT0 = -1000000L;
+	private static final float[] live = IDLE.clone();
+	private static final float[] tmp = new float[NP];
+	private static final float[][] swingKeys = new float[SWING.length][];
+	private static boolean sndDraw, sndWhoosh, sndHit;
+	private static float lastSwing;
+	private static float sink = 1f;
+	private static boolean active;
+
+	static boolean shown() {
+		return active;
+	}
+
+	private static void playSound(Minecraft mc, net.minecraft.sounds.SoundEvent ev, float vol, float pitch) {
+		if (!Settings.pickSounds || mc.level == null || mc.player == null) {
+			return;
+		}
+		Vec3 p = mc.player.getEyePosition();
+		Sounds.play(mc.level, ev, p.x, p.y, p.z, vol, pitch);
+	}
+
+	/** Удар по мобу (из AttackEntityCallback). */
+	static void onAttackEntity(Minecraft mc, Entity e) {
+		if (!active || mc == null) {
+			return;
+		}
+		long now = System.nanoTime() / 1_000_000L;
+		if (now - lastHitSound < 90) {
+			return;
+		}
+		lastHitSound = now;
+		playSound(mc, Sounds.PICK_HIT, 1.0f, 0.97f + (float) Math.random() * 0.06f);
+	}
+
+	private static long lastHitSound;
+
+	private static float useBump(long now) {
+		float u = (now - useT0) / 320f;
+		return u < 0f || u >= 1f ? 0f : (float) Math.sin(Math.PI * u);
+	}
+
+	static void render(Gfx g, long now, Vec3 cam, Minecraft mc) {
+		if (!Settings.pickOn || Settings.vanilla || mc.player == null || !Tracker.PLAYER.init) {
+			active = false;
+			cur = -1;
+			return;
+		}
+		int idx = heldAxe(mc);
+		if (idx < 0 || !ensure()) {
+			active = false;
+			cur = -1;
+			return;
+		}
+		active = true;
+		float a = Tracker.alpha(now);
+		float sw = Knives.attackAnim(mc, a);
+		KnifeAssist.pollKeys(mc, now);
+		if (idx != cur) {
+			cur = idx;
+			drawT0 = now;
+			swingT0 = -1;
+			sndDraw = false;
+			lastSwing = 0f;
+			System.arraycopy(IDLE, 0, live, 0, NP);
+		}
+		// взмах
+		if (sw > 0.001f && lastSwing <= 0.001f) {
+			if (KnifeAssist.isUseSwing(now)) {
+				useT0 = now;
+			} else if (swingT0 < 0 || (now - swingT0) > 420L) {
+				swingT0 = now;
+				drawT0 = -1;
+				swingKeys[0] = new float[NP + 2];
+				System.arraycopy(live, 0, swingKeys[0], 1, NP);
+				for (int i = 1; i < SWING.length; i++) {
+					swingKeys[i] = SWING[i];
+				}
+				sndWhoosh = false;
+				sndHit = false;
+			}
+		}
+		lastSwing = sw;
+
+		updateView(mc, now);
+		float[] pose = tmp;
+		if (swingT0 >= 0) {
+			float t = (now - swingT0) / 1000f;
+			if (t >= SWING_LEN) {
+				swingT0 = -1;
+			} else {
+				sample(swingKeys, t, pose);
+				if (!sndWhoosh && t >= T_WHOOSH) {
+					sndWhoosh = true;
+					playSound(mc, Sounds.PICK_SWING, 0.85f, 0.97f + (float) Math.random() * 0.06f);
+				}
+				if (!sndHit && t >= T_IMPACT) {
+					sndHit = true;
+					double[] hit = new double[3];
+					if (KnifeAssist.target(mc, hit) == 1) {
+						double dx = hit[0] - cam.x, dy = hit[1] - cam.y, dz = hit[2] - cam.z;
+						if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3 && now - lastHitSound >= 90) {
+							lastHitSound = now;
+							playSound(mc, Sounds.PICK_HIT, 1.0f, 0.95f + (float) Math.random() * 0.1f);
+						}
+					}
+				}
+			}
+		}
+		if (swingT0 < 0) {
+			if (drawT0 >= 0 && (now - drawT0) / 1000f < DRAW_LEN) {
+				float t = (now - drawT0) / 1000f;
+				sample(DRAW, t, pose);
+				if (!sndDraw && t >= 0.04f) {
+					sndDraw = true;
+					playSound(mc, Sounds.PICK_DRAW, 0.9f, 1f);
+				}
+			} else {
+				drawT0 = -1;
+				System.arraycopy(IDLE, 0, pose, 0, NP);
+				// лёгкое покачивание при дыхании
+				double ph = now / 1000.0;
+				float bob = (float) (0.006 * Math.sin(ph * 1.7));
+				pose[1] += bob;
+				pose[4] += bob;
+			}
+		}
+		System.arraycopy(pose, 0, live, 0, NP);
+		float ub = useBump(now);
+		if (ub > 0f) {
+			for (int i = 0; i < 6; i += 3) {
+				pose[i + 1] -= 0.05f * ub;
+				pose[i + 2] += 0.07f * ub;
+			}
+		}
+
+		Tracker.Snap p = Tracker.PLAYER;
+		boolean first = KnifeAssist.firstPerson(mc, cam);
+		float size = Settings.pickSize;
+		float oldAmbient = g.ambient;
+		g.ambient = 1f;
+		g.push();
+		if (first) {
+			float yaw = Knives.lerpAngleDeg(p.pyaw, p.cyaw, a), pitch = p.ppitch + (p.cpitch - p.ppitch) * a;
+			float[] va = Knives.viewAnglesOf(mc, a);
+			if (va != null) {
+				yaw = va[0];
+				pitch = va[1];
+			}
+			g.world(cam.x, cam.y, cam.z);
+			g.rotY(-(float) Math.toRadians(yaw));
+			g.rotX((float) Math.toRadians(pitch));
+			Knives.setBasis(g, yaw, pitch);
+			float sinkT = KnifeAssist.clearScale(mc, cam, yaw, pitch, clearPts(pose, size));
+			sink += (sinkT - sink) * (sinkT < sink ? 0.75f : 0.25f);
+			g.scale(sink, sink, sink);
+			g.scale(-1f, 1f, 1f);
+			drawPose(g, pose, true, size);
+		} else {
+			double px = p.x(a), py = p.y(a), pz = p.z(a);
+			g.world(px, py, pz);
+			g.rotY(-(float) Math.toRadians(Tracker.bodyYaw));
+			Knives.setBasis(g, Tracker.bodyYaw, 0f);
+			boolean sneak = mc.player.isShiftKeyDown();
+			g.translate(0f, (sneak ? 1.27f : 1.62f) - 0.28f, 0f);
+			g.scale(0.55f, 0.55f, 0.55f);
+			g.scale(-1f, 1f, 1f);
+			drawPose(g, pose, false, size);
+		}
+		g.pop();
+		g.ambient = oldAmbient;
+	}
+}

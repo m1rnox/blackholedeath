@@ -1361,7 +1361,19 @@ final class Knives {
 
 	static final float ARM_THICK = Float.parseFloat(System.getProperty("bhd.at", "1.15"));
 
-	private static void arm(Gfx g, int side) {
+	static float armEnd() {
+		return ARM_Y1;
+	}
+
+	static float lerpAngleDeg(float a, float b, float t) {
+		return lerpAngle(a, b, t);
+	}
+
+	static float[] viewAnglesOf(Minecraft mc, float a) {
+		return viewAngles(mc, a);
+	}
+
+	static void arm(Gfx g, int side) {
 		g.push();
 		g.scale(ARM_THICK, 1f, ARM_THICK);
 		armRaw(g, side);
@@ -1464,7 +1476,7 @@ final class Knives {
 	private static java.lang.reflect.Method attackAnimM;
 	private static boolean attackAnimTried;
 
-	private static float attackAnim(Minecraft mc, float a) {
+	static float attackAnim(Minecraft mc, float a) {
 		try {
 			if (!attackAnimTried) {
 				attackAnimTried = true;

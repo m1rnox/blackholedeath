@@ -68,5 +68,12 @@
  "key.blackholedeath.kb_netherite_3": "служебная: netherite бит 3",
  "key.blackholedeath.kb_netherite_4": "служебная: netherite бит 4",
  "key.blackholedeath.kb_netherite_5": "служебная: netherite бит 5",
- "key.category.blackholedeath.hidden": "Black Hole Death (служебные, не назначать)"
+ "key.category.blackholedeath.hidden": "Black Hole Death (служебные, не назначать)",
+ "key.blackholedeath.pick_wooden": "Кирка: wooden (не назначать)",
+ "key.blackholedeath.pick_stone": "Кирка: stone (не назначать)",
+ "key.blackholedeath.pick_copper": "Кирка: copper (не назначать)",
+ "key.blackholedeath.pick_iron": "Кирка: iron (не назначать)",
+ "key.blackholedeath.pick_golden": "Кирка: golden (не назначать)",
+ "key.blackholedeath.pick_diamond": "Кирка: diamond (не назначать)",
+ "key.blackholedeath.pick_netherite": "Кирка: netherite (не назначать)"
 }

@@ -27,6 +27,9 @@ final class Sounds {
 	static final SoundEvent SHAHED_FALL = ev("shahed_fall");
 	static final SoundEvent MACE_CHARGE = ev("mace_charge");
 	static final SoundEvent METEOR = ev("meteor");
+	static final SoundEvent PICK_DRAW = ev("pick_draw");
+	static final SoundEvent PICK_SWING = ev("pick_swing");
+	static final SoundEvent PICK_HIT = ev("pick_hit");
 
 	private Sounds() { }
 

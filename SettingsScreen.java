@@ -16,12 +16,13 @@ import net.minecraft.network.chat.Component;
 public class SettingsScreen extends Screen {
 	private static int tab = 0;
 	private static int page = 0;
-	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Стрелы", "Ножи", "Скин / FPS", "Шейдеры", "Сбросить"};
+	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Стрелы", "Ножи", "Кирки", "Скин / FPS", "Шейдеры", "Сбросить"};
 	private static final int KNIFE_TAB = 9;
-	private static final int SHADER_TAB = 11;
-	private static final int RESET_TAB = 12;
+	private static final int PICK_TAB = 10;
+	private static final int SHADER_TAB = 12;
+	private static final int RESET_TAB = 13;
 	private static final int RED = 0xFFFF5470;
-	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.MAGENTA, Neon.PURPLE, RED};
+	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.ORANGE, Neon.MAGENTA, Neon.PURPLE, RED};
 
 	private static final class Item {
 		final String label;
@@ -248,6 +249,30 @@ public class SettingsScreen extends Screen {
 				if (Knives.all().isEmpty()) {
 					l.add(new Item("Файл с ножами не найден (knife_pack.bin).", null, null, null, null));
 				}
+			}
+			case PICK_TAB -> {
+				l.add(toggle("Кирки (вкл/выкл всё)", () -> Settings.pickOn, () -> Settings.pickOn = !Settings.pickOn));
+				l.add(choice("Для какого топора выбираем кирку", () -> Settings.AXE_NAMES[Settings.pickSel],
+						() -> Settings.pickSel = (Settings.pickSel + 1) % Settings.SWORD_IDS.length));
+				l.add(toggle("Руки в первом лице", () -> Settings.pickHands, () -> Settings.pickHands = !Settings.pickHands));
+				l.add(toggle("Звуки (доставание / взмах / удар)", () -> Settings.pickSounds, () -> Settings.pickSounds = !Settings.pickSounds));
+				l.add(choice("Размер кирки", () -> "x" + Settings.pickSize,
+						() -> Settings.pickSize = Settings.next(Settings.pickSize, Settings.KNIFE_SIZES)));
+				Item none = choice("Обычный топор (без кирки)", () -> Settings.pickMap[Settings.pickSel].isEmpty() ? "ВЫБРАН" : "",
+						() -> Settings.pickMap[Settings.pickSel] = "");
+				none.selFn = () -> Settings.pickMap[Settings.pickSel].isEmpty();
+				l.add(none);
+				for (int pi = 0; pi < Pickaxes.IDS.length; pi++) {
+					final String pid = Pickaxes.IDS[pi];
+					Item it = choice(Pickaxes.NAMES[pi] + " | Fortnite", () -> Settings.pickMap[Settings.pickSel].equals(pid) ? "ВЫБРАН" : "", () -> {
+						Settings.pickMap[Settings.pickSel] = pid;
+						Settings.pickOn = true;
+					});
+					it.selFn = () -> Settings.pickMap[Settings.pickSel].equals(pid);
+					l.add(it);
+				}
+				l.add(new Item("Выберите топор в строке выше, затем кирку. Клюшка держится двумя руками;", null, null, null, null));
+				l.add(new Item("при доставании вылетает из-за спины, удар: замах над головой и рубящий удар.", null, null, null, null));
 			}
 			case SHADER_TAB -> {
 				l.add(choice("Шейдеры (экранные)", () -> Settings.SHADER_NAMES[Settings.shaderLevel],

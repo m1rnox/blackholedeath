@@ -628,5 +628,20 @@
     "sounds": [
       "blackholedeath:knife_hit_mob"
     ]
+  },
+  "pick_draw": {
+    "sounds": [
+      "blackholedeath:pick_draw"
+    ]
+  },
+  "pick_swing": {
+    "sounds": [
+      "blackholedeath:pick_swing"
+    ]
+  },
+  "pick_hit": {
+    "sounds": [
+      "blackholedeath:pick_hit"
+    ]
   }
 }

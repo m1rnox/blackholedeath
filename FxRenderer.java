@@ -27,6 +27,7 @@ final class FxRenderer {
 		// сначала непрозрачное, потом полупрозрачное
 		SkinModels.render(g, now, cam, mc);
 		Knives.render(g, now, cam, mc);
+		Pickaxes.render(g, now, cam, mc);
 		Hats.render(g, now, cam);
 		DeathFx.render(g, now);
 		Aura.render(g, now, cam, mc);

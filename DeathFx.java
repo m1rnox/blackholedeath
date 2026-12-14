@@ -55,6 +55,7 @@ final class DeathFx {
 				lastAttackedId = entity.getId();
 				Pvp.onAttack(entity);
 				KnifeAssist.onAttackEntity(mc, entity);
+				Pickaxes.onAttackEntity(mc, entity);
 				MaceFx.onAttack(mc, entity, currentTick);
 				lastAttackTick = currentTick;
 			}

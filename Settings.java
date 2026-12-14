@@ -138,6 +138,14 @@ final class Settings {
 	/** Какой нож стоит на каком мече (пусто = обычный меч). */
 	static final String[] knifeMap = {"", "", "", "", "", "", ""};
 	static float knifeSize = 1.0f;
+	/** Кирки (клюшка «Драйвер» вместо топора): вкл/выкл, на какой топор какая кирка, размер, руки, звуки. */
+	static boolean pickOn = false;
+	static boolean pickHands = true;
+	static boolean pickSounds = true;
+	static int pickSel = 3;
+	static final String[] pickMap = {"", "", "", "", "", "", ""};
+	static float pickSize = 1.0f;
+	static final String[] AXE_NAMES = {"Деревянный топор", "Каменный топор", "Медный топор", "Железный топор", "Золотой топор", "Алмазный топор", "Незеритовый топор"};
 	static final float[] KNIFE_SIZES = {0.6f, 0.8f, 1.0f, 1.25f, 1.5f, 2.0f};
 	static boolean arrowShahed = true;
 	static boolean arrowLanding = false;
@@ -319,6 +327,14 @@ final class Settings {
 			knifeMap[i] = p.getProperty("knife_" + SWORD_IDS[i], "");
 		}
 		knifeSize = flt(p, "knifeSize", knifeSize);
+		pickOn = bool(p, "pickOn", pickOn);
+		pickHands = bool(p, "pickHands", pickHands);
+		pickSounds = bool(p, "pickSounds", pickSounds);
+		pickSize = flt(p, "pickSize", pickSize);
+		pickSel = Math.max(0, Math.min(SWORD_IDS.length - 1, (int) flt(p, "pickSel", pickSel)));
+		for (int i = 0; i < SWORD_IDS.length; i++) {
+			pickMap[i] = p.getProperty("pick_" + SWORD_IDS[i], "");
+		}
 		arrowShahed = bool(p, "arrowShahed", arrowShahed);
 		arrowLanding = bool(p, "arrowLanding", arrowLanding);
 		arrowDelay = flt(p, "arrowDelay", arrowDelay);
@@ -380,6 +396,7 @@ final class Settings {
 		hatPlayer = false;
 		knifeOn = false;
 		knifeSpeed = false;
+		pickOn = false;
 		arrowShahed = false;
 		maceFx = false;
 		sound = false;
@@ -454,6 +471,14 @@ final class Settings {
 			p.setProperty("knife_" + SWORD_IDS[i], knifeMap[i]);
 		}
 		p.setProperty("knifeSize", String.valueOf(knifeSize));
+		p.setProperty("pickOn", String.valueOf(pickOn));
+		p.setProperty("pickHands", String.valueOf(pickHands));
+		p.setProperty("pickSounds", String.valueOf(pickSounds));
+		p.setProperty("pickSize", String.valueOf(pickSize));
+		p.setProperty("pickSel", String.valueOf(pickSel));
+		for (int i = 0; i < SWORD_IDS.length; i++) {
+			p.setProperty("pick_" + SWORD_IDS[i], pickMap[i]);
+		}
 		p.setProperty("arrowShahed", String.valueOf(arrowShahed));
 		p.setProperty("arrowLanding", String.valueOf(arrowLanding));
 		p.setProperty("arrowDelay", String.valueOf(arrowDelay));

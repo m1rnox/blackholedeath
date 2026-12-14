@@ -365,6 +365,11 @@ final class Gfx {
 	}
 
 	void meshShaded(float[] pos, float[] nor, int[] col, short[] idx, int tris, float amb, float dif) {
+		meshShaded(pos, nor, col, null, idx, tris, amb, dif);
+	}
+
+	/** mat: по байту на вершину (старшие 4 бита — металличность 0..15, младшие — глянец 0..15); null — оценка по цвету. */
+	void meshShaded(float[] pos, float[] nor, int[] col, byte[] mat, short[] idx, int tris, float amb, float dif) {
 		int nv = pos.length / 3;
 		if (mp.length < nv * 3) {
 			mp = new float[nv * 3];
@@ -419,6 +424,12 @@ final class Gfx {
 			// металл: серые светлые области (сталь); покраска и дерево блестят слабее
 			float metal = (1f - sm(0.10f, 0.38f, sat)) * sm(0.14f, 0.40f, lum);
 			metal = Math.max(metal, 0.18f * sm(0.25f, 0.5f, lum));
+			float gloss = 0f;
+			if (mat != null) {
+				int mb = mat[v] & 255;
+				metal = (mb >> 4) / 15f;
+				gloss = (mb & 15) / 15f;
+			}
 			// диффузный свет (с обёрткой, чтобы тени были мягкими)
 			float d1 = nR * k1r + nU * k1u + nF * k1f, d2 = nR * k2r + nU * k2u + nF * k2f, d3 = nR * k3r + nU * k3u + nF * k3f;
 			float lit = 0.34f + 0.62f * Math.max(0f, d1 * 0.8f + 0.2f) + 0.26f * Math.max(0f, d2) + 0.22f * Math.max(0f, d3);
@@ -435,11 +446,19 @@ final class Gfx {
 			float hR = k1r + vR, hU = k1u + vU, hF = k1f + vF;
 			float hl = (float) Math.sqrt(hR * hR + hU * hU + hF * hF);
 			float nh = hl > 1e-4f ? Math.max(0f, (nR * hR + nU * hU + nF * hF) / hl) : 0f;
-			float n2 = nh * nh;
-			n2 *= n2;
-			n2 *= n2;
-			n2 *= n2;
-			float spec = n2 * n2 * (0.55f + 1.4f * metal) + n2 * (0.10f + 0.25f * metal);
+			float spec;
+			if (mat == null) {
+				float n2 = nh * nh;
+				n2 *= n2;
+				n2 *= n2;
+				n2 *= n2;
+				spec = n2 * n2 * (0.55f + 1.4f * metal) + n2 * (0.10f + 0.25f * metal);
+			} else {
+				float e1 = 8f + 240f * gloss * gloss;
+				float sp = nh > 0f ? (float) Math.pow(nh, e1) : 0f;
+				float sp2 = nh > 0f ? (float) Math.pow(nh, e1 * 0.3f) : 0f;
+				spec = sp * (0.55f + 1.4f * metal) + sp2 * (0.06f + 0.22f * metal);
+			}
 			float tr = 1f + (r - 1f) * metal, tg = 1f + (gr - 1f) * metal, tb = 1f + (b - 1f) * metal;  // тон отражения
 			float or = r * dk * lit + (refl + spec * 0.6f) * tr;
 			float og = gr * dk * lit + (refl + spec * 0.6f) * tg;
