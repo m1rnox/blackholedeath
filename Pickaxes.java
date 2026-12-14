@@ -32,23 +32,95 @@ final class Pickaxes {
 		byte[] mat;
 		short[] idx;
 		int tris;
+		/** Те же треугольники, склеенные в пары-четырёхугольники (по 4 вершины): вдвое меньше вершин в буфере. */
+		short[] qidx = new short[0], tidx = new short[0];
+		int nq, nt;
 	}
 
-	private static Part[] parts;
-	private static boolean failed;
+	private static Part[] parts, partsHi, partsLo;
+	private static boolean failedHi, failedLo;
 	static float gripTop = 0.235f, shaftTop = 1.035f, neckTop = 1.135f;
 
+	/** Выбирает модель по настройке: максимальная детализация (~78 тыс. треугольников) или обычная (~37 тыс.). */
 	static synchronized boolean ensure() {
-		if (parts != null) {
+		if (Settings.pickHiRes) {
+			if (partsHi == null && !failedHi) {
+				partsHi = load("driver.bin");
+				failedHi = partsHi == null;
+			}
+			if (partsHi != null) {
+				parts = partsHi;
+				return true;
+			}
+		}
+		if (partsLo == null && !failedLo) {
+			partsLo = load("driver_lo.bin");
+			failedLo = partsLo == null;
+		}
+		if (partsLo != null) {
+			parts = partsLo;
 			return true;
 		}
-		if (failed) {
-			return false;
+		if (partsHi != null) {
+			parts = partsHi;
+			return true;
 		}
-		try (InputStream in = Pickaxes.class.getResourceAsStream("/assets/blackholedeath/pickaxes/driver.bin")) {
+		return false;
+	}
+
+	/** Склеивает подряд идущие треугольники с общим ребром в четырёхугольники с той же диагональю; остальные остаются треугольниками. */
+	private static void pairUp(Part p) {
+		short[] q = new short[p.tris * 2 + 4], t = new short[p.tris * 3 + 3];
+		int nq = 0, nt = 0;
+		for (int i = 0; i < p.tris; ) {
+			boolean done = false;
+			if (i + 1 < p.tris) {
+				int a0 = p.idx[i * 3] & 0xFFFF, a1 = p.idx[i * 3 + 1] & 0xFFFF, a2 = p.idx[i * 3 + 2] & 0xFFFF;
+				int b0 = p.idx[i * 3 + 3] & 0xFFFF, b1 = p.idx[i * 3 + 4] & 0xFFFF, b2 = p.idx[i * 3 + 5] & 0xFFFF;
+				int[] A = {a0, a1, a2}, B = {b0, b1, b2};
+				int u = -1;
+				for (int k = 0; k < 3; k++) {
+					if (A[k] != b0 && A[k] != b1 && A[k] != b2) {
+						u = k;
+					}
+				}
+				int w = -1;
+				for (int k = 0; k < 3; k++) {
+					if (B[k] != a0 && B[k] != a1 && B[k] != a2) {
+						w = k;
+					}
+				}
+				if (u >= 0 && w >= 0) {
+					int pp = A[(u + 1) % 3], qq = A[(u + 2) % 3];
+					int uu = A[u], ww = B[w];
+					// порядок (pp, ww, qq, uu): диагональ pp-qq общая, обход как у треугольников
+					q[nq * 4] = (short) pp;
+					q[nq * 4 + 1] = (short) ww;
+					q[nq * 4 + 2] = (short) qq;
+					q[nq * 4 + 3] = (short) uu;
+					nq++;
+					i += 2;
+					done = true;
+				}
+			}
+			if (!done) {
+				t[nt * 3] = p.idx[i * 3];
+				t[nt * 3 + 1] = p.idx[i * 3 + 1];
+				t[nt * 3 + 2] = p.idx[i * 3 + 2];
+				nt++;
+				i++;
+			}
+		}
+		p.qidx = java.util.Arrays.copyOf(q, nq * 4);
+		p.tidx = java.util.Arrays.copyOf(t, nt * 3);
+		p.nq = nq;
+		p.nt = nt;
+	}
+
+	private static Part[] load(String file) {
+		try (InputStream in = Pickaxes.class.getResourceAsStream("/assets/blackholedeath/pickaxes/" + file)) {
 			if (in == null) {
-				failed = true;
-				return false;
+				return null;
 			}
 			byte[] z = in.readAllBytes();
 			Inflater inf = new Inflater();
@@ -92,16 +164,27 @@ final class Pickaxes {
 				for (int k = 0; k < nt * 3; k++) {
 					p.idx[k] = b.getShort();
 				}
+				pairUp(p);
 				ps[i] = p;
+			}
+			for (Part pt : ps) {
+				if ("head".equals(pt.name) && pt.pos.length >= 3) {
+					float[] bb = {1e9f, 1e9f, 1e9f, -1e9f, -1e9f, -1e9f};
+					for (int k = 0; k < pt.pos.length; k += 3) {
+						for (int c = 0; c < 3; c++) {
+							bb[c] = Math.min(bb[c], pt.pos[k + c]);
+							bb[3 + c] = Math.max(bb[3 + c], pt.pos[k + c]);
+						}
+					}
+					headBox = bb;
+				}
 			}
 			gripTop = b.getFloat();
 			shaftTop = b.getFloat();
 			neckTop = b.getFloat();
-			parts = ps;
-			return true;
+			return ps;
 		} catch (Throwable t) {
-			failed = true;
-			return false;
+			return null;
 		}
 	}
 
@@ -340,7 +423,11 @@ final class Pickaxes {
 				g.push();
 				g.scale(th, 1f, th);
 			}
-			g.meshShaded(pt.pos, pt.nor, pt.col, pt.mat, pt.idx, pt.tris, 0.58f, 0.5f);
+			if (Settings.pickReflect) {
+				g.meshShadedSky(pt.pos, pt.nor, pt.col, pt.mat, pt.qidx, pt.nq, pt.tidx, pt.nt);
+			} else {
+				g.meshShaded(pt.pos, pt.nor, pt.col, pt.mat, pt.idx, pt.tris, 0.58f, 0.5f);
+			}
 			if (th != 1f) {
 				g.pop();
 			}
@@ -348,20 +435,74 @@ final class Pickaxes {
 		g.pop();
 	}
 
-	/** Точки клюшки (вправо, вверх, вперёд от камеры) для проверки близости стен. */
+	/** Границы головки в системе клюшки (метры при масштабе 1): minX, minY, minZ, maxX, maxY, maxZ. */
+	private static float[] headBox = {-0.03f, 0.98f, -0.10f, 0.15f, 1.13f, 0.04f};
+
+	/** Дальний (плечевой) конец видимой части руки или null, если рука не рисуется. Те же правила, что в arm(). */
+	private static float[] armTail(float[] hand, int side) {
+		float[] sh = side == 0 ? SH_L : SH_R;
+		float ux = hand[0] - sh[0], uy = hand[1] - sh[1], uz = 0.25f;
+		float l = (float) Math.sqrt(ux * ux + uy * uy + uz * uz);
+		if (l < 0.05f) {
+			return null;
+		}
+		ux /= l;
+		uy /= l;
+		uz /= l;
+		float len = Math.min(l, 0.95f);
+		if (uz > 0.01f) {
+			len = Math.min(len, Math.max(0f, (hand[2] - 0.42f) / uz));
+		}
+		if (len < 0.12f || hand[1] / Math.max(0.05f, hand[2]) > 0.62f) {
+			return null;
+		}
+		return new float[] {hand[0] - ux * len, hand[1] - uy * len, hand[2] - uz * len};
+	}
+
+	/**
+	 * Точки клюшки и рук (вправо, вверх, вперёд от камеры, в блоках) для проверки стен: торец, шафт по всей длине,
+	 * все восемь углов головки, кулаки и концы рук. Считаются тем же поворотом, каким рисуется модель.
+	 */
 	private static float[][] clearPts(float[] p, float size) {
 		float sc = BASE_SCALE * size;
 		p = scaled(p);
 		float[] d = shaftDir(p);
 		float back = SL * shaftTop * sc;
 		float bx = p[0] - d[0] * back, by = p[1] - d[1] * back, bz = p[2] - d[2] * back;
-		float[] ys = {0.4f, 0.7f, 1.0f, 1.2f};
-		float[][] o = new float[ys.length][3];
+		double ay = Math.atan2(d[0], d[2]), ax = Math.acos(Math.max(-1f, Math.min(1f, d[1]))), rl = Math.toRadians(p[6]);
+		float cy = (float) Math.cos(ay), sy = (float) Math.sin(ay), cx = (float) Math.cos(ax), sx = (float) Math.sin(ax);
+		float cr = (float) Math.cos(rl), sr = (float) Math.sin(rl);
+		float[] hb = headBox;
+		float[] ys = {0f, 0.22f, 0.48f, 0.74f, 0.98f};
+		float[][] loc = new float[ys.length + 8][];
 		for (int i = 0; i < ys.length; i++) {
-			float l = ys[i] * sc;
-			o[i][0] = bx + d[0] * l;
-			o[i][1] = by + d[1] * l;
-			o[i][2] = bz + d[2] * l;
+			loc[i] = new float[] {0f, ys[i], 0f};
+		}
+		int n = ys.length;
+		for (int i = 0; i < 8; i++) {
+			loc[n++] = new float[] {(i & 1) == 0 ? hb[0] : hb[3], (i & 2) == 0 ? hb[1] : hb[4], (i & 4) == 0 ? hb[2] : hb[5]};
+		}
+		boolean arms = Settings.pickHands;
+		float[] hl = {p[0], p[1], p[2]}, hr = {p[3], p[4], p[5]};
+		float[] tl = arms ? armTail(hl, 0) : null, tr = arms ? armTail(hr, 1) : null;
+		float[][] o = new float[loc.length + 2 + (tl != null ? 2 : 0) + (tr != null ? 2 : 0)][];
+		int k = 0;
+		for (float[] q : loc) {
+			float x = q[0] * sc, y = q[1] * sc, z = q[2] * sc;
+			float x1 = cr * x + sr * z, z1 = -sr * x + cr * z;
+			float y2 = cx * y - sx * z1, z2 = sx * y + cx * z1;
+			float x3 = cy * x1 + sy * z2, z3 = -sy * x1 + cy * z2;
+			o[k++] = new float[] {bx + x3, by + y2, bz + z3};
+		}
+		o[k++] = hl;
+		o[k++] = hr;
+		if (tl != null) {
+			o[k++] = tl;
+			o[k++] = new float[] {(tl[0] + hl[0]) * 0.5f, (tl[1] + hl[1]) * 0.5f, (tl[2] + hl[2]) * 0.5f};
+		}
+		if (tr != null) {
+			o[k++] = tr;
+			o[k++] = new float[] {(tr[0] + hr[0]) * 0.5f, (tr[1] + hr[1]) * 0.5f, (tr[2] + hr[2]) * 0.5f};
 		}
 		return o;
 	}
@@ -443,7 +584,7 @@ final class Pickaxes {
 			if (KnifeAssist.isUseSwing(now)) {
 				useT0 = now;
 			} else if (swingT0 < 0 || (now - swingT0) > 110L) {
-				float spd = Settings.pickSpeed;
+				float spd = Settings.pickSwingSpeed;
 				// спам: чтобы каждый взмах успевал «дойти» до удара (и дать звук), ускоряем при частых кликах
 				float gap = (now - lastSwingStart) / 1000f;
 				if (gap < 0.9f && gap > 0.05f) {
@@ -465,6 +606,8 @@ final class Pickaxes {
 		lastSwing = sw;
 
 		updateView(mc, now);
+		SkyEnv.update(mc, now);
+		SkyEnv.tick(now);
 		float[] pose = tmp;
 		if (swingT0 >= 0) {
 			float t = (now - swingT0) / 1000f * swingSpd;
@@ -543,7 +686,7 @@ final class Pickaxes {
 			g.rotY(-(float) Math.toRadians(yaw));
 			g.rotX((float) Math.toRadians(pitch));
 			Knives.setBasis(g, yaw, pitch);
-			float sinkT = KnifeAssist.clearScale(mc, cam, yaw, pitch, clearPts(pose, size));
+			float sinkT = KnifeAssist.clearScale(mc, cam, yaw, pitch, clearPts(pose, size), 0.12f, 0.07);
 			sink += (sinkT - sink) * (sinkT < sink ? 0.75f : 0.25f);
 			g.scale(sink, sink, sink);
 			g.scale(-1f, 1f, 1f);

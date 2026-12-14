@@ -258,8 +258,12 @@ public class SettingsScreen extends Screen {
 				l.add(toggle("Звуки (доставание / взмах / удар)", () -> Settings.pickSounds, () -> Settings.pickSounds = !Settings.pickSounds));
 				l.add(choice("Размер кирки", () -> "x" + Settings.pickSize,
 						() -> Settings.pickSize = Settings.next(Settings.pickSize, Settings.KNIFE_SIZES)));
-				l.add(choice("Скорость анимации", () -> "x" + Settings.pickSpeed,
+				l.add(choice("Скорость доставания", () -> "x" + Settings.pickSpeed,
 						() -> Settings.pickSpeed = Settings.next(Settings.pickSpeed, Settings.PICK_SPEEDS)));
+				l.add(choice("Скорость удара", () -> "x" + Settings.pickSwingSpeed,
+						() -> Settings.pickSwingSpeed = Settings.next(Settings.pickSwingSpeed, Settings.PICK_SPEEDS)));
+				l.add(toggle("Отражения мира (небо, солнце, свет)", () -> Settings.pickReflect, () -> Settings.pickReflect = !Settings.pickReflect));
+				l.add(toggle("Максимальная детализация модели (4K)", () -> Settings.pickHiRes, () -> Settings.pickHiRes = !Settings.pickHiRes));
 				Item none = choice("Обычный топор (без кирки)", () -> Settings.pickMap[Settings.pickSel].isEmpty() ? "ВЫБРАН" : "",
 						() -> Settings.pickMap[Settings.pickSel] = "");
 				none.selFn = () -> Settings.pickMap[Settings.pickSel].isEmpty();

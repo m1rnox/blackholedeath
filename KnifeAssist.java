@@ -339,6 +339,11 @@ final class KnifeAssist {
 
 	/** То же, но по своим точкам (вправо, вверх, вперёд от камеры, в блоках): для длинных предметов вроде кирки. */
 	static float clearScale(Minecraft mc, Vec3 cam, float yawDeg, float pitchDeg, float[][] samples) {
+		return clearScale(mc, cam, yawDeg, pitchDeg, samples, 0.3f, 0.04);
+	}
+
+	/** То же с нижней границей уменьшения и запасом до стены (в блоках). */
+	static float clearScale(Minecraft mc, Vec3 cam, float yawDeg, float pitchDeg, float[][] samples, float floor, double margin) {
 		try {
 			if (mc.level == null || mc.player == null) {
 				return 1f;
@@ -362,13 +367,13 @@ final class KnifeAssist {
 				double d = Math.sqrt(ox * ox + oy * oy + oz * oz);
 				double h = ray(mc, cam, new Vec3(cam.x + ox, cam.y + oy, cam.z + oz));
 				if (h >= 0.0) {
-					float r = (float) ((h - 0.04) / d);
+					float r = (float) ((h - margin) / d);
 					if (r < min) {
 						min = r;
 					}
 				}
 			}
-			return Math.max(0.3f, Math.min(1f, min));
+			return Math.max(floor, Math.min(1f, min));
 		} catch (Throwable t) {
 			clipCtor = null;
 			return 1f;

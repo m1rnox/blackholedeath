@@ -481,6 +481,181 @@ final class Gfx {
 		}
 	}
 
+	private float[] mn = new float[0];
+	private byte[] mneed = new byte[0];
+	private final float[] envO = new float[3], difO = new float[3];
+
+	/**
+	 * Сетка с «настоящим» освещением по миру: отражения неба, облаков и горизонта (SkyEnv), блик от солнца или луны,
+	 * Френель, рассеянный свет по освещённости игрока и киношная тональная коррекция. Свет считается только для видимых вершин.
+	 * mat: по байту на вершину (старшие 4 бита — металличность, младшие — глянец).
+	 */
+	void meshShadedSky(float[] pos, float[] nor, int[] col, byte[] mat, short[] qidx, int nq, short[] idx, int tris) {
+		int nv = pos.length / 3;
+		if (mp.length < nv * 3) {
+			mp = new float[nv * 3];
+			mcol = new int[nv];
+			mfront = new boolean[nv];
+		}
+		if (mn.length < nv * 3) {
+			mn = new float[nv * 3];
+			mneed = new byte[nv];
+		}
+		float m00 = m.m00(), m01 = m.m01(), m02 = m.m02(), m10 = m.m10(), m11 = m.m11(), m12 = m.m12();
+		float m20 = m.m20(), m21 = m.m21(), m22 = m.m22(), m30 = m.m30(), m31 = m.m31(), m32 = m.m32();
+		for (int v = 0; v < nv; v++) {
+			float x = pos[v * 3], y = pos[v * 3 + 1], z = pos[v * 3 + 2];
+			float px = m00 * x + m10 * y + m20 * z + m30;
+			float py = m01 * x + m11 * y + m21 * z + m31;
+			float pz = m02 * x + m12 * y + m22 * z + m32;
+			mp[v * 3] = px;
+			mp[v * 3 + 1] = py;
+			mp[v * 3 + 2] = pz;
+			mneed[v] = 0;
+			float ox = nor[v * 3], oy = nor[v * 3 + 1], oz = nor[v * 3 + 2];
+			float nx = m00 * ox + m10 * oy + m20 * oz;
+			float ny = m01 * ox + m11 * oy + m21 * oz;
+			float nz = m02 * ox + m12 * oy + m22 * oz;
+			float nl = (float) Math.sqrt(nx * nx + ny * ny + nz * nz);
+			float pl = (float) Math.sqrt(px * px + py * py + pz * pz);
+			if (nl < 1e-6f || pl < 1e-6f) {
+				mfront[v] = true;
+				mn[v * 3] = 0f;
+				mn[v * 3 + 1] = 0f;
+				mn[v * 3 + 2] = 0f;
+				continue;
+			}
+			nx /= nl;
+			ny /= nl;
+			nz /= nl;
+			mn[v * 3] = nx;
+			mn[v * 3 + 1] = ny;
+			mn[v * 3 + 2] = nz;
+			mfront[v] = -(nx * -px + ny * -py + nz * -pz) / pl < 0.35f;
+		}
+		for (int t = 0; t < nq; t++) {
+			int a = qidx[t * 4] & 0xFFFF, b = qidx[t * 4 + 1] & 0xFFFF, c = qidx[t * 4 + 2] & 0xFFFF, d = qidx[t * 4 + 3] & 0xFFFF;
+			if (mfront[a] || mfront[b] || mfront[c] || mfront[d]) {
+				mneed[a] = 1;
+				mneed[b] = 1;
+				mneed[c] = 1;
+				mneed[d] = 1;
+			}
+		}
+		for (int t = 0; t < tris; t++) {
+			int a = idx[t * 3] & 0xFFFF, b = idx[t * 3 + 1] & 0xFFFF, c = idx[t * 3 + 2] & 0xFFFF;
+			if (mfront[a] || mfront[b] || mfront[c]) {
+				mneed[a] = 1;
+				mneed[b] = 1;
+				mneed[c] = 1;
+			}
+		}
+		float[] eo = envO, dO = difO;
+		for (int v = 0; v < nv; v++) {
+			if (mneed[v] == 0) {
+				continue;
+			}
+			int c = col[v];
+			float nx = mn[v * 3], ny = mn[v * 3 + 1], nz = mn[v * 3 + 2];
+			if (nx == 0f && ny == 0f && nz == 0f) {
+				mcol[v] = c;
+				continue;
+			}
+			float px = mp[v * 3], py = mp[v * 3 + 1], pz = mp[v * 3 + 2];
+			float pl = (float) Math.sqrt(px * px + py * py + pz * pz);
+			float vx = -px / pl, vy = -py / pl, vz = -pz / pl;          // на камеру (мировые оси)
+			float ndv = nx * vx + ny * vy + nz * vz;
+			if (ndv < 0f) {
+				nx = -nx;
+				ny = -ny;
+				nz = -nz;
+				ndv = -ndv;
+			}
+			float r = ((c >> 16) & 255) / 255f, gr = ((c >> 8) & 255) / 255f, b = (c & 255) / 255f;
+			r *= r;
+			gr *= gr;
+			b *= b;                                                      // в линейный цвет
+			float metal = 0.18f, gloss = 0.4f;
+			if (mat != null) {
+				int mb = mat[v] & 255;
+				metal = (mb >> 4) / 15f;
+				gloss = (mb & 15) / 15f;
+			}
+			float rough = 1f - gloss;
+			// отражённый луч (мировые оси)
+			float k2 = 2f * ndv;
+			float rx = k2 * nx - vx, ry = k2 * ny - vy, rz = k2 * nz - vz;
+			// на скользящих углах отражённый луч между вершинами «бежит» быстро: заранее размываем окружение, чтобы не было зубцов
+			float fg = 1f - ndv;
+			float rEnv = Math.min(1f, rough + (1f - rough) * fg * fg * 0.55f);
+			SkyEnv.env(rx, ry, rz, rEnv, eo);
+			SkyEnv.diffuse(nx, ny, nz, dO);
+			// Френель: у металла отражение окрашено цветом основы, у диэлектрика 4% и растёт к краю
+			float fr = 1f - ndv;
+			float fr2 = fr * fr;
+			float fr5 = fr2 * fr2 * fr;
+			float f0r = 0.04f + (r - 0.04f) * metal, f0g = 0.04f + (gr - 0.04f) * metal, f0b = 0.04f + (b - 0.04f) * metal;
+			float cap = 1f - 0.65f * rough;                                // шероховатость гасит край
+			float Fr = f0r + (1f - f0r) * fr5 * cap, Fg = f0g + (1f - f0g) * fr5 * cap, Fb = f0b + (1f - f0b) * fr5 * cap;
+			float dk = 1f - metal;
+			float or = r * dk * dO[0] + eo[0] * Fr;
+			float og = gr * dk * dO[1] + eo[1] * Fg;
+			float ob = b * dk * dO[2] + eo[2] * Fb;
+			// блик солнца или луны (Блинн-Фонг)
+			if (SkyEnv.sunI > 0.003f) {
+				float hx = SkyEnv.sx + vx, hy = SkyEnv.sy + vy, hz = SkyEnv.sz + vz;
+				float hl = (float) Math.sqrt(hx * hx + hy * hy + hz * hz);
+				float nl2 = nx * SkyEnv.sx + ny * SkyEnv.sy + nz * SkyEnv.sz;
+				if (hl > 1e-4f && nl2 > 0f) {
+					float nh = Math.max(0f, (nx * hx + ny * hy + nz * hz) / hl);
+					float al = Math.min(420f, 2f / (rough * rough * rough * rough + 0.0006f));
+					float u = 1f - nh;
+					float sp = al * u > 9f ? 0f : (float) Math.exp(al * Math.log(nh)) * (al + 8f) * 0.0398f * 0.12f * (0.35f + 0.65f * gloss);
+					float sI = sp * SkyEnv.sunI * SkyEnv.skyVis * SkyEnv.skyVis * (0.04f + 0.96f * Math.max(metal, 0.12f)) * Math.min(1f, nl2 * 4f);
+					or += SkyEnv.sunC[0] * sI * (0.6f + 0.4f * f0r);
+					og += SkyEnv.sunC[1] * sI * (0.6f + 0.4f * f0g);
+					ob += SkyEnv.sunC[2] * sI * (0.6f + 0.4f * f0b);
+				}
+			}
+			// тональная коррекция ACES и гамма
+			or = tone(or * 0.80f);
+			og = tone(og * 0.80f);
+			ob = tone(ob * 0.80f);
+			int ir = Math.min(255, (int) (or * 255f + 0.5f)), ig = Math.min(255, (int) (og * 255f + 0.5f)), ib = Math.min(255, (int) (ob * 255f + 0.5f));
+			mcol[v] = (c & 0xFF000000) | (ir << 16) | (ig << 8) | ib;
+		}
+		for (int t = 0; t < nq; t++) {
+			int a = qidx[t * 4] & 0xFFFF, b = qidx[t * 4 + 1] & 0xFFFF, c = qidx[t * 4 + 2] & 0xFFFF, d = qidx[t * 4 + 3] & 0xFFFF;
+			if (!(mfront[a] || mfront[b] || mfront[c] || mfront[d])) {
+				continue;
+			}
+			put(mp[a * 3], mp[a * 3 + 1], mp[a * 3 + 2], mcol[a]);
+			put(mp[b * 3], mp[b * 3 + 1], mp[b * 3 + 2], mcol[b]);
+			put(mp[c * 3], mp[c * 3 + 1], mp[c * 3 + 2], mcol[c]);
+			put(mp[d * 3], mp[d * 3 + 1], mp[d * 3 + 2], mcol[d]);
+			put(mp[d * 3], mp[d * 3 + 1], mp[d * 3 + 2], mcol[d]);
+			put(mp[c * 3], mp[c * 3 + 1], mp[c * 3 + 2], mcol[c]);
+			put(mp[b * 3], mp[b * 3 + 1], mp[b * 3 + 2], mcol[b]);
+			put(mp[a * 3], mp[a * 3 + 1], mp[a * 3 + 2], mcol[a]);
+		}
+		for (int t = 0; t < tris; t++) {
+			int a = idx[t * 3] & 0xFFFF, b = idx[t * 3 + 1] & 0xFFFF, c = idx[t * 3 + 2] & 0xFFFF;
+			if (!(mfront[a] || mfront[b] || mfront[c])) {
+				continue;
+			}
+			raw(a, b, c);
+			raw(c, b, a);
+		}
+	}
+
+	private static float tone(float x) {
+		if (x <= 0f) {
+			return 0f;
+		}
+		float t = (x * (2.51f * x + 0.03f)) / (x * (2.43f * x + 0.59f) + 0.14f);
+		return (float) Math.sqrt(Math.min(1f, t));
+	}
+
 	private void raw(int a, int b, int c) {
 		put(mp[a * 3], mp[a * 3 + 1], mp[a * 3 + 2], mcol[a]);
 		put(mp[b * 3], mp[b * 3 + 1], mp[b * 3 + 2], mcol[b]);
