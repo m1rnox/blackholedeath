@@ -257,6 +257,7 @@ public class SettingsScreen extends Screen {
 				l.add(toggle("Руки в первом лице", () -> Settings.pickHands, () -> Settings.pickHands = !Settings.pickHands));
 				l.add(toggle("Звуки кирки (доставание, взмах по воздуху, удар)", () -> Settings.pickSounds, () -> Settings.pickSounds = !Settings.pickSounds));
 				l.add(toggle("Звуки добычи Fortnite (нарастают, пока ломаешь блок)", () -> Settings.pickMineSnd, () -> Settings.pickMineSnd = !Settings.pickMineSnd));
+				l.add(toggle("Осмотр кирки раз в 50 секунд", () -> Settings.pickInspect, () -> Settings.pickInspect = !Settings.pickInspect));
 				l.add(toggle("Анимация убийства как в Fortnite", () -> Settings.pickDeathFx, () -> Settings.pickDeathFx = !Settings.pickDeathFx));
 				l.add(choice("Размер кирки", () -> "x" + Settings.pickSize,
 						() -> Settings.pickSize = Settings.next(Settings.pickSize, Settings.KNIFE_SIZES)));

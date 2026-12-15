@@ -291,6 +291,21 @@ final class Pickaxes {
 
 	static final float DRAW_LEN = 0.80f;
 
+	/**
+	 * Осмотр: раз в 50 секунд персонаж, не меняя положение кирки, подносит её чуть ближе, прокручивает вокруг шафта (полный оборот)
+	 * и перехватывает руками: правая скользит вниз по шафту и возвращается, левая слегка поднимается.
+	 * R = L + d·s — правая рука остаётся на той же линии шафта, поэтому клюшка не «уезжает».
+	 */
+	private static final float[][] INSPECT = {
+			{0.00f, -0.51f, -0.27f, 0.50f, 0.15f, 0.02f, 0.80f, 60f, 0},
+			{0.40f, -0.515f, -0.280f, 0.485f, 0.092f, -0.013f, 0.761f, 40f, 1},
+			{0.90f, -0.505f, -0.255f, 0.475f, 0.049f, -0.011f, 0.727f, 230f, 2},
+			{1.40f, -0.512f, -0.270f, 0.495f, 0.161f, 0.026f, 0.801f, 420f, 0},
+			{1.95f, -0.51f, -0.27f, 0.50f, 0.15f, 0.02f, 0.80f, 420f, 0},
+	};
+	static final float INSPECT_LEN = 1.95f;
+	static final long INSPECT_EVERY_MS = 50_000L;
+
 	private static final float[][] SWING = {
 			{0.00f, 0, 0, 0, 0, 0, 0, 0, 0},   // стартовая поза подставляется из текущей
 			{0.12f, -0.45f, -0.19f, 0.50f, 0.05f, 0.22f, 0.80f, 66f, 0},
@@ -346,6 +361,7 @@ final class Pickaxes {
 		float[] o = new float[NP];
 		switch (anim) {
 			case "draw" -> sample(DRAW, t, o);
+			case "inspect" -> sample(INSPECT, t, o);
 			case "swing" -> {
 				float[][] k = SWING.clone();
 				k[0] = new float[NP + 2];
@@ -561,7 +577,7 @@ final class Pickaxes {
 	// ------------------------------------------------------------------ состояние и событие
 
 	private static int cur = -1;
-	private static long drawT0 = -1, swingT0 = -1, useT0 = -1000000L;
+	private static long drawT0 = -1, swingT0 = -1, useT0 = -1000000L, inspectT0 = -1, inspectDue = -1, lastBusy;
 	private static final float[] live = IDLE.clone();
 	private static final float[] tmp = new float[NP];
 	private static final float[][] swingKeys = new float[SWING.length][];
@@ -604,7 +620,10 @@ final class Pickaxes {
 	// когда блок сломался — самый сильный удар. Если блок сменился или ломать перестали, счёт начинается заново.
 
 	private static final long NONE = Long.MIN_VALUE;
-	private static long mineKey = NONE, mineNext, mineSeen, mineCheck;
+	private static long mineKey = NONE, mineNext, mineSeen, mineCheck, mineBusyUntil;
+	/** Длина каждой записи в мс и высота тона: ранние удары чуть выше («мелкие»), поздние ниже и плотнее. */
+	private static final float MINE_CLIP_MS = 1100f;
+	private static final float[] MINE_PITCH = {1.07f, 1.055f, 1.04f, 1.03f, 1.02f, 1.01f, 1.0f, 0.99f};
 	private static Object minePos;
 	private static int mineIdx;
 	private static java.lang.reflect.Method mHitPos, mAsLong, mGetState, mIsAir;
@@ -655,12 +674,16 @@ final class Pickaxes {
 		}
 	}
 
-	private static void playMine(Minecraft mc, int idx, float vol) {
+	/** Играет запись номер idx (0..7: от слабого удара к сильному); следующая сможет начаться только после её конца. */
+	private static void playMine(Minecraft mc, int idx, long now) {
 		if (mc.level == null || mc.player == null) {
 			return;
 		}
+		int k = Math.max(0, Math.min(7, idx));
+		float pitch = MINE_PITCH[k];
 		Vec3 p = mc.player.getEyePosition();
-		Sounds.play(mc.level, Sounds.FN_MINE[Math.max(0, Math.min(7, idx))], p.x, p.y, p.z, vol, 0.98f + (float) Math.random() * 0.04f);
+		Sounds.play(mc.level, Sounds.FN_MINE[k], p.x, p.y, p.z, 1.0f, pitch);
+		mineBusyUntil = now + (long) (MINE_CLIP_MS / pitch) + 60L;
 	}
 
 	/** Вызывать каждый кадр, пока в руке кира. */
@@ -695,17 +718,21 @@ final class Pickaxes {
 				}
 			}
 			mineSeen = now;
-			if (now >= mineNext) {
-				playMine(mc, mineIdx, 0.55f + 0.45f * Math.min(1f, mineIdx / 6f));
+			// следующий удар не начинается, пока не закончился предыдущий; громкость и «вес» растут от удара к удару
+			if (now >= mineNext && now >= mineBusyUntil) {
+				playMine(mc, mineIdx, now);
 				mineIdx = Math.min(7, mineIdx + 1);
-				mineNext = now + 900L;
+				mineNext = mineBusyUntil;
 			}
 		}
 		// блок, который ломали, исчез (сломался): главный, самый сильный удар
 		if (mineKey != NONE && minePos != null && now - mineCheck >= 40L) {
 			mineCheck = now;
 			if (blockGone(mc, minePos)) {
-				playMine(mc, 7, 0.75f + 0.25f * Math.min(1f, mineIdx / 5f));
+				// главный удар на поломке, но только если предыдущая запись уже доиграла
+				if (now >= mineBusyUntil) {
+					playMine(mc, Math.min(7, 3 + mineIdx), now);
+				}
 				mineReset();
 				return;
 			}
@@ -740,6 +767,9 @@ final class Pickaxes {
 		if (idx != cur) {
 			cur = idx;
 			mineReset();
+			inspectT0 = -1;
+			inspectDue = now + INSPECT_EVERY_MS;
+			lastBusy = now;
 			drawT0 = now;
 			swingT0 = -1;
 			sndDraw = false;
@@ -763,6 +793,9 @@ final class Pickaxes {
 				lastSwingStart = now;
 				swingT0 = now;
 				drawT0 = -1;
+				inspectT0 = -1;
+				// после осмотра угол поворота может быть «накручен»: берём ту же позицию по кратчайшему пути
+				live[6] = 60f + (float) (((live[6] - 60f) % 360f + 540f) % 360f - 180f);
 				swingKeys[0] = new float[NP + 2];
 				System.arraycopy(live, 0, swingKeys[0], 1, NP);
 				for (int i = 1; i < SWING.length; i++) {
@@ -773,6 +806,14 @@ final class Pickaxes {
 			}
 		}
 		lastSwing = sw;
+		// занята ли кирка: взмах, доставание, ломка блока
+		if (sw > 0.001f || swingT0 >= 0 || drawT0 >= 0 || KnifeAssist.attackHeld()) {
+			lastBusy = now;
+		}
+		if (Settings.pickInspect && inspectT0 < 0 && inspectDue > 0 && now >= inspectDue && now - lastBusy > 500L && sink > 0.9f) {
+			inspectT0 = now;
+			inspectDue = now + INSPECT_EVERY_MS;
+		}
 
 		updateView(mc, now);
 		SkyEnv.update(mc, now);
@@ -819,8 +860,12 @@ final class Pickaxes {
 					sndDraw = true;
 					playSound(mc, Sounds.PICK_DRAW, 0.9f, 1f);
 				}
+			} else if (inspectT0 >= 0 && (now - inspectT0) / 1000f < INSPECT_LEN) {
+				drawT0 = -1;
+				sample(INSPECT, (now - inspectT0) / 1000f, pose);
 			} else {
 				drawT0 = -1;
+				inspectT0 = -1;
 				System.arraycopy(IDLE, 0, pose, 0, NP);
 				// лёгкое покачивание при дыхании
 				double ph = now / 1000.0;
