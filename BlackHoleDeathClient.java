@@ -23,6 +23,7 @@ public class BlackHoleDeathClient implements ClientModInitializer {
 	@Override
 	public void onInitializeClient() {
 		Settings.load();
+		SnowPacks.register();
 		Tracker.init();
 		DeathFx.init();
 

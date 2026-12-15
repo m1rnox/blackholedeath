@@ -16,13 +16,14 @@ import net.minecraft.network.chat.Component;
 public class SettingsScreen extends Screen {
 	private static int tab = 0;
 	private static int page = 0;
-	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Стрелы", "Ножи", "Кирки", "Скин / FPS", "Шейдеры", "Сбросить"};
+	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Стрелы", "Ножи", "Кирки", "Скин / FPS", "Шейдеры", "Снег", "Сбросить"};
 	private static final int KNIFE_TAB = 9;
 	private static final int PICK_TAB = 10;
 	private static final int SHADER_TAB = 12;
-	private static final int RESET_TAB = 13;
+	private static final int SNOW_TAB = 13;
+	private static final int RESET_TAB = 14;
 	private static final int RED = 0xFFFF5470;
-	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.ORANGE, Neon.MAGENTA, Neon.PURPLE, RED};
+	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.ORANGE, Neon.MAGENTA, Neon.PURPLE, Neon.CYAN, RED};
 
 	private static final class Item {
 		final String label;
@@ -86,7 +87,7 @@ public class SettingsScreen extends Screen {
 
 	private List<Item> tabItems() {
 		List<Item> l = new ArrayList<>();
-		if (Settings.vanilla && tab != RESET_TAB) {
+		if (Settings.vanilla && tab != RESET_TAB && tab != SNOW_TAB) {
 			l.add(new Item("Включён режим «Ваниль»: все визуалы и звуки мода выключены.", null, null, null, null));
 			l.add(new Item("Ваши настройки сохранены. Они вернутся, как только включите визуалы обратно.", null, null, null, null));
 			l.add(choice("Включить визуалы обратно", () -> "ВКЛЮЧИТЬ", () -> {
@@ -307,6 +308,15 @@ public class SettingsScreen extends Screen {
 				l.add(new Item("Низкие = цвет и виньетка. Средние = + свечение. Высокие = + широкое свечение.", null, null, null, null));
 				l.add(new Item(Shaders.statusLine(), null, null, null, null));
 				l.add(new Item("Выбери «Молния RTX» в строке «Эффект при ударе» — и бей мобов или игроков.", null, null, null, null));
+			}
+			case SNOW_TAB -> {
+				l.add(toggle("Убрать весь снег", SnowPacks::allOn, () -> SnowPacks.setAll(!SnowPacks.allOn())));
+				l.add(toggle("Снег на земле и на блоках (слои, снежная трава)", () -> SnowPacks.isOn(0), () -> SnowPacks.toggle(0)));
+				l.add(toggle("Снежные блоки (становятся камнем)", () -> SnowPacks.isOn(1), () -> SnowPacks.toggle(1)));
+				l.add(toggle("Снегопад (падающий снег)", () -> SnowPacks.isOn(2), () -> SnowPacks.toggle(2)));
+				l.add(new Item("Переключение перезагружает текстуры, как F3+T: 2–5 секунд.", null, null, null, null));
+				l.add(new Item("Выбор запоминает игра. Те же пакеты есть в «Настройки → Ресурспаки».", null, null, null, null));
+				l.add(new Item(SnowPacks.statusLine(), null, null, null, null));
 			}
 			case RESET_TAB -> {
 				l.add(toggle("Ваниль: выключить ВСЕ визуалы и звуки мода", () -> Settings.vanilla, () -> Settings.setVanilla(!Settings.vanilla)));
