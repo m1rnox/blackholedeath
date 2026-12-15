@@ -146,6 +146,9 @@ final class Settings {
 	/** Что кирка заменяет: 0..6 топоры (дерево, камень, медь, железо, золото, алмаз, незерит), 7..13 кирки в том же порядке. */
 	static final String[] pickMap = {"", "", "", "", "", "", "", "", "", "", "", "", "", ""};
 	static boolean pickMineSnd = true;
+	/** Громкость звуков ломания по кругу (1 = как в оригинальной записи; игра не даёт звучать громче одной записи). */
+	static float pickMineVol = 1.0f;
+	static final float[] MINE_VOLS = {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f};
 	/** Раз в 50 секунд персонаж осматривает кирку (вращает, перехватывает руками). */
 	static boolean pickInspect = true;
 	/** Круг-мишень на грани блока, на который смотрите (как в Fortnite). */
@@ -362,6 +365,7 @@ final class Settings {
 		pickDetail = Math.max(0, Math.min(4, (int) flt(p, "pickDetail", pickDetail)));
 		pickBright = Math.max(0.5f, Math.min(3f, flt(p, "pickBright", pickBright)));
 		pickMineSnd = bool(p, "pickMineSnd", pickMineSnd);
+		pickMineVol = Math.max(0.05f, Math.min(1f, flt(p, "pickMineVol", pickMineVol)));
 		pickInspect = bool(p, "pickInspect", pickInspect);
 		pickRing = bool(p, "pickRing", pickRing);
 		pickMineRing = bool(p, "pickMineRing", pickMineRing);
@@ -518,6 +522,7 @@ final class Settings {
 		p.setProperty("pickDetail", String.valueOf(pickDetail));
 		p.setProperty("pickBright", String.valueOf(pickBright));
 		p.setProperty("pickMineSnd", String.valueOf(pickMineSnd));
+		p.setProperty("pickMineVol", String.valueOf(pickMineVol));
 		p.setProperty("pickInspect", String.valueOf(pickInspect));
 		p.setProperty("pickRing", String.valueOf(pickRing));
 		p.setProperty("pickMineRing", String.valueOf(pickMineRing));

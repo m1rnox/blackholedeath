@@ -9,10 +9,11 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * Круг-мишень как в Fortnite: на той стороне блока, на которую вы смотрите (кирка в руках), плавно появляется голубое
- * кольцо из чёрточек с оранжевой точкой в центре. Сначала к кольцу сжимается большое кольцо, кольцо «вставляется» с лёгкой
- * пружинкой, точка вырастает, затем всё мягко пульсирует. Меняется грань или блок: старый круг гаснет, новый появляется заново.
- * Удар кирой по блоку даёт короткую вспышку-пульс. Выключается в настройках («Круг-мишень на блоке»).
+ * Круг-мишень как в Fortnite: на той стороне блока, на которую вы смотрите (кирка в руках), появляется двойное голубое кольцо
+ * с оранжевой полосатой точкой: тонкое внешнее кольцо с утолщением (ползёт против часовой), толстое внутреннее с двумя разрывами
+ * (крутится по часовой), точка сжимается и мигает, раз в 0,5 с по углам вспыхивают 4 полосатых треугольника, изредка идёт глитч.
+ * Меняется грань или блок: старый круг гаснет, новый появляется заново. Удар кирки по блоку даёт короткую вспышку.
+ * Выключается в настройках («Круг-мишень на блоке»).
  */
 final class HarvestRing {
 	private HarvestRing() { }
@@ -33,10 +34,10 @@ final class HarvestRing {
 	private static long pulseT0 = -100000L;
 	/** Куда сейчас смотрит прицел относительно круга: блок (asLong) и время, когда прицел последний раз был внутри круга. */
 	static long onRingBlock = Long.MIN_VALUE, onRingAt = -100000L;
-	/** Круг считается «под прицелом», если точка взгляда не дальше (этот множитель × размер круга) от его центра: видимое кольцо ≈ 0.28. */
-	private static final double AIM_TOL = 0.28;
+	/** Круг считается «под прицелом», если точка взгляда не дальше (этот множитель × размер круга) от его центра: видимое кольцо ≈ 0.30. */
+	private static final double AIM_TOL = 0.30;
 	/** Внешний радиус круга вместе со свечением при размере 1 (блок — 0.5 от центра до края). */
-	private static final double RING_OUT = 0.33;
+	private static final double RING_OUT = 0.40;
 	private static final java.util.Random RNG = new java.util.Random();
 	private static Method mPos, mDir, mLoc, mAsLong, mGetX, mGetY, mGetZ;
 	private static boolean failed;
@@ -200,16 +201,24 @@ final class HarvestRing {
 		return 1f + c3 * v * v * v + c1 * v * v;
 	}
 
-	// ------------------------------------------------------------------ рисование круга как на референсе Fortnite
-	// Кольцо с разрывом внизу, тёмная полупрозрачная середина, оранжевая точка, голографические горизонтальные линии и глитч.
-	// Всё строится в плоскости грани (u, v) и режется на горизонтальные полосы: полосы можно сдвигать (глитч) и затемнять (линии).
+	// ------------------------------------------------------------------ рисование круга как на видео Fortnite
+	// Всё строится в плоскости грани: u — вправо, v — вниз (так, как видит игрок). Игра рисует «лентой» из треугольников
+	// (TRIANGLE_STRIP), поэтому каждая фигура выводится через Gfx.tri: с «склейкой» вырожденными вершинами, без лишних треугольников.
 
-	private static final int NB = 22;
-	private static final float VR = 0.36f;
+	/** Радиус внешнего кольца при размере 1 (блок — 1.0 в поперечнике). */
+	private static final float RO = 0.32f;
+	/** Внутреннее кольцо: радиус середины и полутолщина. */
+	private static final float RI = 0.615f * RO, THI = 0.095f * RO;
+	/** Горизонтальные полосы для глитча (сдвиг по u); без глитча фигуры рисуются целиком. */
+	private static final int NB = 28;
+	private static final float VR = 0.46f;
 	private static final float BH = 2f * VR / NB;
-	private static final float[] SHIFT = new float[NB], BAND_A = new float[NB], BAND_G = new float[NB];
-	/** Голографические линии включены для кольца, выключены для сплошной точки и середины. */
-	private static boolean stripes = true;
+	private static final float[] SHIFT = new float[NB];
+	private static boolean direct = true;
+	/** Радиальная «рябь» колец при глитче: амплитуда и фазы. */
+	private static float wobA, wobP1, wobP2, wobP3;
+	/** Один цикл как на видео: 0,5 секунды (взмах кирки). */
+	private static final float CYC = 0.5f;
 
 	private static final class Poly {
 		final float[] u = new float[12], v = new float[12], a = new float[12], r = new float[12], gg = new float[12], b = new float[12];
@@ -263,8 +272,20 @@ final class HarvestRing {
 		return Gfx.argb(Math.round(p.a[i] * aMul), Math.round(p.r[i]), Math.round(p.gg[i]), Math.round(p.b[i]));
 	}
 
-	/** Рисует полигон PIN, порезанный на полосы; каждая полоса сдвинута на SHIFT[k] + du и умножает прозрачность на BAND_A[k] * aMul. */
+	/** Выпуклый полигон веером треугольников (каждый — отдельная «склеенная» фигура ленты), со сдвигом по u. */
+	private static void fan(Gfx g, Poly p, float sh, float aMul) {
+		for (int i = 1; i + 1 < p.n; i++) {
+			g.tri(Gfx.p(p.u[0] + sh, 0f, p.v[0]), Gfx.p(p.u[i] + sh, 0f, p.v[i]), Gfx.p(p.u[i + 1] + sh, 0f, p.v[i + 1]),
+					col(p, 0, aMul), col(p, i, aMul), col(p, i + 1, aMul));
+		}
+	}
+
+	/** Выводит полигон PIN. При глитче режет на горизонтальные полосы и сдвигает каждую на SHIFT[k] + du. */
 	private static void emit(Gfx g, float du, float aMul) {
+		if (direct) {
+			fan(g, PIN, du, aMul);
+			return;
+		}
 		float vmin = 1e9f, vmax = -1e9f;
 		for (int i = 0; i < PIN.n; i++) {
 			vmin = Math.min(vmin, PIN.v[i]);
@@ -281,15 +302,11 @@ final class HarvestRing {
 			if (PB.n < 3) {
 				continue;
 			}
-			float sh = SHIFT[k] + du, am = (stripes ? BAND_A[k] : BAND_G[k]) * aMul;
-			for (int i = 1; i + 1 < PB.n; i++) {
-				g.quad(Gfx.p(PB.u[0] + sh, 0f, PB.v[0]), Gfx.p(PB.u[i] + sh, 0f, PB.v[i]), Gfx.p(PB.u[i + 1] + sh, 0f, PB.v[i + 1]),
-						Gfx.p(PB.u[i + 1] + sh, 0f, PB.v[i + 1]), col(PB, 0, am), col(PB, i, am), col(PB, i + 1, am), col(PB, i + 1, am));
-			}
+			fan(g, PB, SHIFT[k] + du, aMul);
 		}
 	}
 
-	private static void tri(Gfx g, float u0, float v0, int c0, float u1, float v1, int c1, float u2, float v2, int c2, float du, float aMul) {
+	private static void triUV(Gfx g, float u0, float v0, int c0, float u1, float v1, int c1, float u2, float v2, int c2, float du, float aMul) {
 		PIN.n = 3;
 		PIN.set(0, u0, v0, c0);
 		PIN.set(1, u1, v1, c1);
@@ -311,34 +328,75 @@ final class HarvestRing {
 		return Gfx.argb(a, r, gc, b);
 	}
 
-	/** Дуга кольца от a0 до a1 (рад) радиусом R, полутолщиной th, со свечением gl; цвета краёв/середины ядра и свечения. */
-	private static void ringArc(Gfx g, float a0, float a1, float R, float th, float gl, int cGlow, int cEdge, int cMid, float du, float aMul) {
-		int steps = Math.max(4, Math.round((a1 - a0) / 0.18f));
-		float rg0 = R - th - gl, r0 = R - th, r1 = R + th, rg1 = R + th + gl;
-		for (int k = 0; k < steps; k++) {
-			float ta = a0 + (a1 - a0) * k / steps, tb = a0 + (a1 - a0) * (k + 1) / steps;
-			float ca = (float) Math.cos(ta), sa = (float) Math.sin(ta), cb = (float) Math.cos(tb), sb = (float) Math.sin(tb);
-			if (gl > 0f) {
-				quadUV(g, rg0 * ca, rg0 * sa, cGlow, r0 * ca, r0 * sa, cEdge, r0 * cb, r0 * sb, cEdge, rg0 * cb, rg0 * sb, cGlow, du, aMul);
-			}
-			quadUV(g, r0 * ca, r0 * sa, cEdge, R * ca, R * sa, cMid, R * cb, R * sb, cMid, r0 * cb, r0 * sb, cEdge, du, aMul);
-			quadUV(g, R * ca, R * sa, cMid, r1 * ca, r1 * sa, cEdge, r1 * cb, r1 * sb, cEdge, R * cb, R * sb, cMid, du, aMul);
-			if (gl > 0f) {
-				quadUV(g, r1 * ca, r1 * sa, cEdge, rg1 * ca, rg1 * sa, cGlow, rg1 * cb, rg1 * sb, cGlow, r1 * cb, r1 * sb, cEdge, du, aMul);
-			}
+	/** Радиальная рябь при глитче: 1 без глитча. */
+	private static float wob(float a) {
+		if (wobA == 0f) {
+			return 1f;
+		}
+		return 1f + wobA * (0.5f * (float) Math.sin(a * 3f + wobP1) + 0.3f * (float) Math.sin(a * 5f + wobP2) + 0.2f * (float) Math.sin(a * 8f + wobP3));
+	}
+
+	/** Лента между радиусами rA (цвет cA) и rB (цвет cB) по дуге a0..a1. */
+	private static void band(Gfx g, float a0, float a1, float rA, int cA, float rB, int cB, float du, float aMul) {
+		int n = Math.max(2, Math.round(Math.abs(a1 - a0) / (wobA > 0f ? 0.12f : 0.2f)));
+		float c0 = (float) Math.cos(a0), s0 = (float) Math.sin(a0), w0 = wob(a0);
+		for (int k = 1; k <= n; k++) {
+			float a = a0 + (a1 - a0) * k / n;
+			float c1 = (float) Math.cos(a), s1 = (float) Math.sin(a), w1 = wob(a);
+			quadUV(g, rA * w0 * c0, rA * w0 * s0, cA, rB * w0 * c0, rB * w0 * s0, cB, rB * w1 * c1, rB * w1 * s1, cB, rA * w1 * c1, rA * w1 * s1, cA, du, aMul);
+			c0 = c1;
+			s0 = s1;
+			w0 = w1;
 		}
 	}
 
-	/** Кольцо из двух дуг с двумя разрывами напротив друг друга: центр первого разрыва gapC (полуширина gh1), второй — на противоположной стороне (gh2). */
-	private static void twoArcs(Gfx g, float gapC, float gh1, float gh2, float R, float th, float gl, int cGlow, int cEdge, int cMid, float du) {
-		ringArc(g, gapC + gh1, gapC + Gfx.PI - gh2, R, th, gl, cGlow, cEdge, cMid, du, 1f);
-		ringArc(g, gapC + Gfx.PI + gh2, gapC + Gfx.TAU - gh1, R, th, gl, cGlow, cEdge, cMid, du, 1f);
+	/** Дуга кольца с мягкими краями: R — радиус середины, th — полутолщина ядра, gl — ширина свечения за краями. */
+	private static void ringProf(Gfx g, float a0, float a1, float R, float th, float gl, int cGlow, int cEdge, int cCore, float du, float aMul) {
+		float k = 0.45f;
+		if (gl > 0f) {
+			band(g, a0, a1, R - th - gl, cGlow, R - th, cEdge, du, aMul);
+		}
+		band(g, a0, a1, R - th, cEdge, R - th * k, cCore, du, aMul);
+		band(g, a0, a1, R - th * k, cCore, R + th * k, cCore, du, aMul);
+		band(g, a0, a1, R + th * k, cCore, R + th, cEdge, du, aMul);
+		if (gl > 0f) {
+			band(g, a0, a1, R + th, cEdge, R + th + gl, cGlow, du, aMul);
+		}
 	}
 
-	private static void disc(Gfx g, float r, int cCenter, int cEdge, int n, float du, float aMul) {
+	/** Внутреннее кольцо из двух дуг с двумя разрывами (центр первого — gap, второго — напротив). */
+	private static void twoArcs(Gfx g, float gap, float half, float R, float th, float gl, int cGlow, int cEdge, int cCore, float du, float aMul) {
+		float sep = Gfx.PI - 0.1f;
+		ringProf(g, gap + half, gap + sep - half, R, th, gl, cGlow, cEdge, cCore, du, aMul);
+		ringProf(g, gap + sep + half, gap + Gfx.TAU - half, R, th, gl, cGlow, cEdge, cCore, du, aMul);
+	}
+
+	/** Утолщение внешнего кольца («серп»): центр mid, полуширина half по углу, выпирает наружу на E в самой толстой части. */
+	private static void crescent(Gfx g, float mid, float half, float R, float th, float E, float gl, int cCore, int cGlow, float aMul) {
+		int n = Math.max(6, Math.round(2f * half / (wobA > 0f ? 0.1f : 0.16f)));
+		float rin = R - th * 0.6f;
+		float pe = 0f, pc = (float) Math.cos(mid - half), ps = (float) Math.sin(mid - half), pw = wob(mid - half);
+		for (int k = 1; k <= n; k++) {
+			float x = (float) k / n, a = mid - half + 2f * half * x;
+			float e = E * (float) Math.pow(Math.sin(Math.PI * x), 0.8);
+			float c = (float) Math.cos(a), s = (float) Math.sin(a), w = wob(a);
+			float ro0 = R + th + pe, ro1 = R + th + e;
+			quadUV(g, rin * pw * pc, rin * pw * ps, cCore, ro0 * pw * pc, ro0 * pw * ps, cCore, ro1 * w * c, ro1 * w * s, cCore, rin * w * c, rin * w * s, cCore, 0f, aMul);
+			if (gl > 0f) {
+				float go0 = ro0 + gl * (0.3f + 0.7f * pe / E), go1 = ro1 + gl * (0.3f + 0.7f * e / E);
+				quadUV(g, ro0 * pw * pc, ro0 * pw * ps, cCore, go0 * pw * pc, go0 * pw * ps, cGlow, go1 * w * c, go1 * w * s, cGlow, ro1 * w * c, ro1 * w * s, cCore, 0f, aMul);
+			}
+			pe = e;
+			pc = c;
+			ps = s;
+			pw = w;
+		}
+	}
+
+	private static void disc(Gfx g, float r, int cCenter, int cEdge, int n, float cu, float cv, float du, float aMul) {
 		for (int k = 0; k < n; k++) {
 			float ta = Gfx.TAU * k / n, tb = Gfx.TAU * (k + 1) / n;
-			tri(g, 0f, 0f, cCenter, r * (float) Math.cos(ta), r * (float) Math.sin(ta), cEdge, r * (float) Math.cos(tb), r * (float) Math.sin(tb), cEdge, du, aMul);
+			triUV(g, cu, cv, cCenter, cu + r * (float) Math.cos(ta), cv + r * (float) Math.sin(ta), cEdge, cu + r * (float) Math.cos(tb), cv + r * (float) Math.sin(tb), cEdge, du, aMul);
 		}
 	}
 
@@ -350,6 +408,11 @@ final class HarvestRing {
 		}
 	}
 
+	/** Горизонтальная полоска (для полосок на точке и треугольниках). */
+	private static void bar(Gfx g, float u0, float u1, float v0, float v1, int c) {
+		quadUV(g, u0, v0, c, u1, v0, c, u1, v1, c, u0, v1, c, 0f, 1f);
+	}
+
 	private static float hash(int a, int b, int c) {
 		int h = a * 374761393 + b * 668265263 + c * 1274126177;
 		h = (h ^ (h >>> 13)) * 1274126177;
@@ -357,22 +420,97 @@ final class HarvestRing {
 		return (h & 0xFFFFFF) / (float) 0x1000000;
 	}
 
-	/** Сила глитча 0..1: сильный при появлении, редкие короткие всплески, вспышка при ударе. */
+	/** Сила глитча 0..1: сильный при появлении, затем примерно раз в секунду короткий всплеск (~0.3 с), как на видео. */
 	static float glitch(float t, int seed, float pulse) {
-		float k = 0.04f;
-		float x = 1f - clamp01(t / 0.55f);
-		k = Math.max(k, x * x * (3f - 2f * x) * 1.0f);
+		float x = 1f - clamp01(t / 0.5f);
+		float k = x * x * (3f - 2f * x);
 		float tt = t + (seed & 1023) * 0.0137f;
-		int bucket = (int) Math.floor(tt / 0.85f);
-		float local = tt - bucket * 0.85f;
-		if (hash(bucket, 3, seed) < 0.62f) {
-			float st = hash(bucket, 4, seed) * 0.62f, len = 0.06f + 0.12f * hash(bucket, 5, seed);
+		int bucket = (int) Math.floor(tt / 1.0f);
+		float local = tt - bucket;
+		if (hash(bucket, 3, seed) < 0.75f) {
+			float st = hash(bucket, 4, seed) * 0.65f, len = 0.26f + 0.10f * hash(bucket, 5, seed);
 			if (local >= st && local < st + len) {
-				k = Math.max(k, 0.55f + 0.45f * hash(bucket, 6, seed));
+				float h = (float) Math.sin(Math.PI * (local - st) / len);
+				k = Math.max(k, (0.55f + 0.45f * hash(bucket, 6, seed)) * (float) Math.pow(h, 0.6));
 			}
 		}
-		return Math.max(k, pulse * 0.9f);
+		return Math.max(k, pulse * 0.25f);
 	}
+
+	/** Прозрачность угловых треугольников в фазе цикла s (сек): вспыхивают, держатся, гаснут. */
+	private static float triAlpha(float s) {
+		if (s >= 0.4167f) {
+			return s < 0.4333f ? 0.45f : 1f;
+		}
+		if (s < 0.0667f) {
+			return 1f;
+		}
+		if (s < 0.15f) {
+			return 1f - 0.65f * (s - 0.0667f) / 0.0833f;
+		}
+		if (s < 0.1833f) {
+			return 0.35f * (1f - (s - 0.15f) / 0.0333f);
+		}
+		return 0f;
+	}
+
+	/** Радиус точки (в долях радиуса внешнего кольца) в фазе цикла s; 0 — точки нет. */
+	private static float dotRadius(float s) {
+		if (s < 0.0167f) {
+			return 0.206f;
+		}
+		if (s < 0.2f) {
+			return 0f;
+		}
+		float r;
+		if (s < 0.3f) {
+			r = 0.284f;
+		} else if (s < 0.4f) {
+			r = 0.284f - (s - 0.3f) / 0.1f * 0.059f;
+		} else {
+			r = 0.225f - (s - 0.4f) / 0.1f * 0.019f;
+		}
+		return r * (s < 0.2167f ? 0.75f + 0.25f * (s - 0.2f) / 0.0167f : 1f);
+	}
+
+	/** Угловой треугольник: прямой угол смотрит к центру, полоски красные и бледно-розовые. (sx, sy) — угол: -1/1 по u и по v. */
+	private static void corner(Gfx g, float sx, float sy, float alpha, float du, float dv) {
+		float L = 0.38f * RO, u0 = sx * 0.93f * RO + du, v0 = sy * 0.96f * RO + dv;
+		float u1 = u0 + sx * L, v2 = v0 + sy * L;
+		int base = rgba(Math.round(240 * alpha), 238, 74, 52);
+		triUV(g, u0, v0, base, u1, v0, base, u0, v2, base, 0f, 1f);
+		int bc = rgba(Math.round(215 * alpha), 255, 205, 200);
+		float hh = 0.05f * L;
+		for (int k = 0; k < 4; k++) {
+			float f = 0.17f + 0.2f * k, y = v0 + sy * f * L, w = L * (1f - f) * 0.96f;
+			bar(g, Math.min(u0, u0 + sx * w), Math.max(u0, u0 + sx * w), y - hh, y + hh, bc);
+		}
+	}
+
+	/** Оранжевая точка с горизонтальными полосками (pink — розовая вспышка без полосок). */
+	private static void dot(Gfx g, float r, float alpha, boolean pink, float cu, float cv) {
+		int base = pink ? rgba(Math.round(230 * alpha), 235, 112, 168) : rgba(Math.round(255 * alpha), 255, 96, 56);
+		disc(g, r, base, base, 22, cu, cv, 0f, 1f);
+		if (pink) {
+			return;
+		}
+		g.translate(0f, 0.001f, 0f);
+		int bc = rgba(Math.round(205 * alpha), 255, 205, 188);
+		for (int k = 0; k < 6; k++) {
+			float y = r * (-0.75f + 0.3f * k), hw = (float) Math.sqrt(Math.max(0f, r * r - y * y)) * 0.98f, hh = r * 0.055f;
+			bar(g, cu - hw, cu + hw, cv + y - hh, cv + y + hh, bc);
+		}
+	}
+
+	// Базис грани: локальный x → вправо для зрителя, y → наружу (нормаль), z → вниз для зрителя. Правая тройка (U, N, V): U × N = V.
+	// Грани: 0 вниз, 1 вверх, 2 север, 3 юг, 4 запад, 5 восток.
+	private static final float[][] FACE_BASIS = {
+			{1, 0, 0, 0, -1, 0, 0, 0, -1},
+			{1, 0, 0, 0, 1, 0, 0, 0, 1},
+			{-1, 0, 0, 0, 0, -1, 0, -1, 0},
+			{1, 0, 0, 0, 0, 1, 0, -1, 0},
+			{0, 0, 1, -1, 0, 0, 0, -1, 0},
+			{0, 0, -1, 1, 0, 0, 0, -1, 0}};
 
 	/**
 	 * Рисует круг на грани. face — номер грани, (ax, ay, az) — центр круга в мире, t — секунды с появления,
@@ -384,93 +522,126 @@ final class HarvestRing {
 		}
 		float appearA = outCubic(t / 0.22f);
 		float ringS = 0.55f + 0.45f * back(t / 0.50f);
-		float dotS = back((t - 0.14f) / 0.46f);
+		float dotS = clamp01(back((t - 0.10f) / 0.30f));
 		float outerU = outCubic(t / 0.62f);
 		float outerS = 1f + 1.55f * (1f - outerU);
 		float outerA = outCubic(t / 0.18f) * (1f - clamp01((t - 0.42f) / 0.22f));
-		float idle = clamp01((t - 0.55f) / 0.4f);
-		float breathe = 1f + idle * 0.025f * (float) Math.sin(t * 4.5f) + pulse * 0.16f;
-		float white = Math.min(1f, pulse * 0.9f);
 		float gk = glitch(t, seed, pulse);
+		float A = fade * appearA;
 
-		// полосы: сдвиг (глитч) и «голографические» линии; меняются 25 раз в секунду, как цифровой сбой
+		// глитч: полосы со сдвигом, радиальная рябь, цветовое расслоение; параметры меняются 25 раз в секунду, как цифровой сбой
 		int step = (int) (t * 25f);
+		direct = gk < 0.06f;
+		wobA = gk > 0.08f ? gk * 0.07f : 0f;
+		wobP1 = hash(step, 11, seed) * Gfx.TAU;
+		wobP2 = hash(step, 12, seed) * Gfx.TAU;
+		wobP3 = hash(step, 13, seed) * Gfx.TAU;
 		for (int k = 0; k < NB; k++) {
-			float r1 = hash(k, step, seed), r2 = hash(k, step + 977, seed);
-			SHIFT[k] = r1 < 0.34f * gk ? (hash(k, step + 31, seed) * 2f - 1f) * 0.085f * gk : 0f;
-			BAND_G[k] = r2 < 0.15f * gk ? 0.28f : 1f;
-			BAND_A[k] = ((k & 1) == 0 ? 1f : 0.62f) * BAND_G[k];
+			SHIFT[k] = !direct && hash(k, step, seed) < 0.30f * gk ? (hash(k, step + 31, seed) * 2f - 1f) * 0.07f * gk : 0f;
 		}
-		float du = 0.004f + 0.022f * gk;
+		float du = 0.003f + 0.02f * gk;
+
+		// фаза 0,5-секундного цикла: при появлении точка уже видна
+		float s = ((t + 0.30f) % CYC + CYC) % CYC;
+		float triA = triAlpha(s) * A;
+		float dotR = dotRadius(s);
+		float seedPh = hash(seed, 7, 3) * Gfx.TAU;
+		float gapPhi = seedPh + 3.1416f * t;                                   // внутреннее кольцо: по часовой, ~180°/с
+		float crMid = 2.1f + (hash(seed, 8, 5) - 0.5f) - 1.48f * t;             // серп внешнего кольца: против часовой, ~85°/с
 
 		g.push();
 		g.world(ax, ay, az);
-		// локальная ось Y — нормаль грани
-		switch (face) {
-			case 0 -> g.rotX(Gfx.PI);
-			case 2 -> g.rotX(-Gfx.PI / 2f);
-			case 3 -> g.rotX(Gfx.PI / 2f);
-			case 4 -> g.rotZ(Gfx.PI / 2f);
-			case 5 -> g.rotZ(-Gfx.PI / 2f);
-			default -> { }
-		}
-		if (face >= 4) {
-			g.rotY(Gfx.PI / 2f);   // чтобы полосы были горизонтальными и на боковых гранях
-		}
+		float[] b = FACE_BASIS[Math.max(0, Math.min(5, face))];
+		g.basis(b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7], b[8]);
 		g.translate(0f, 0.012f, 0f);
 		g.scale(size, 1f, size);
 
-		float A = fade * appearA;
-		// большое кольцо при появлении сжимается к основному и исчезает
+		// большое кольцо при появлении сжимается к внешнему кольцу и исчезает
 		if (outerA > 0.01f) {
-			float ro = 0.235f * outerS;
+			float ro = RO * outerS;
+			int oc = rgba(Math.round(190 * outerA * fade), 70, 190, 245), oe = rgba(0, 40, 140, 235);
 			g.push();
 			g.translate(0f, -0.002f, 0f);
-			haloRing(g, ro - 0.010f, ro + 0.010f, rgba(Math.round(190 * outerA * fade), 120, 200, 255), rgba(Math.round(190 * outerA * fade), 120, 200, 255), 40, 0f, 1f);
-			haloRing(g, ro + 0.010f, ro + 0.035f, rgba(Math.round(150 * outerA * fade), 110, 190, 255), rgba(0, 110, 190, 255), 40, 0f, 1f);
-			haloRing(g, ro - 0.035f, ro - 0.010f, rgba(0, 110, 190, 255), rgba(Math.round(150 * outerA * fade), 110, 190, 255), 40, 0f, 1f);
+			direct = true;
+			wobA = 0f;
+			haloRing(g, ro - 0.008f, ro + 0.008f, oc, oc, 40, 0f, 1f);
+			haloRing(g, ro + 0.008f, ro + 0.034f, oc, oe, 40, 0f, 1f);
+			haloRing(g, ro - 0.034f, ro - 0.008f, oe, oc, 40, 0f, 1f);
+			direct = gk < 0.06f;
+			wobA = gk > 0.08f ? gk * 0.07f : 0f;
 			g.pop();
 		}
 
-		float s = ringS * breathe;
-		g.scale(s, 1f, s);
-		float R = 0.235f, th = 0.042f, gl = 0.03f;
-		// два разрыва друг напротив друга (как на кольце Fortnite): внизу побольше, вверху поменьше
-		float gapC = (face == 2 || face == 4) ? -0.785f : 0.785f, gh1 = 0.30f, gh2 = 0.20f;
-		float a1 = gapC + Gfx.TAU - gh1;
+		float sc = ringS * (1f + pulse * 0.10f);
+		g.scale(sc, 1f, sc);
 
-		// тёмная полупрозрачная середина
-		disc(g, R - th, rgba(Math.round(125 * A), 10, 30, 92), rgba(Math.round(190 * A), 8, 26, 86), 28, 0f, 1f);
+		// тёмная мягкая тень вокруг и тёмная полупрозрачная середина
+		boolean dd = direct;
+		float ww = wobA;
+		direct = true;
+		wobA = 0f;
+		haloRing(g, RO, RO * 1.8f, rgba(Math.round(78 * A * (1f - 0.7f * pulse)), 10, 16, 40), rgba(0, 10, 16, 40), 36, 0f, 1f);
+		disc(g, RO * 0.985f, rgba(Math.round(110 * A), 12, 22, 50), rgba(Math.round(150 * A), 10, 20, 48), 34, 0f, 0f, 0f, 1f);
 		g.translate(0f, 0.0015f, 0f);
-		// RGB-разброс: красная и голубая копии кольца с разным сдвигом по горизонтали
-		float split = 0.55f * A;
-		if (split > 0.02f) {
-			twoArcs(g, gapC, gh1, gh2, R, th * 0.85f, 0f, rgba(0, 255, 60, 90), rgba(Math.round(150 * split), 255, 60, 100), rgba(Math.round(190 * split), 255, 90, 120), -du);
-			twoArcs(g, gapC, gh1, gh2, R, th * 0.85f, 0f, rgba(0, 40, 255, 255), rgba(Math.round(150 * split), 40, 235, 255), rgba(Math.round(190 * split), 90, 255, 255), du);
-		}
-		g.translate(0f, 0.0015f, 0f);
-		// основное кольцо: светло-голубое с яркой серединой и мягким свечением
-		int cE = rgba(Math.round(225 * A), Math.round(95 + 120 * white), Math.round(182 + 60 * white), 247);
-		int cM = rgba(Math.round(250 * A), Math.round(205 + 50 * white), Math.round(236 + 19 * white), 255);
-		int cG = rgba(0, 80, 170, 255);
-		twoArcs(g, gapC, gh1, gh2, R, th, gl, cG, cE, cM, 0f);
-		g.translate(0f, 0.0015f, 0f);
-		// белый кончик на краю разрыва
-		float tipA = a1, tipR0 = R - th - 0.008f, tipR1 = R + th + 0.008f, tipLen = 0.15f;
-		int cw = rgba(Math.round(250 * A), 255, 255, 255);
-		tri(g, tipR0 * (float) Math.cos(tipA), tipR0 * (float) Math.sin(tipA), cw, tipR1 * (float) Math.cos(tipA), tipR1 * (float) Math.sin(tipA), cw,
-				R * (float) Math.cos(tipA + tipLen), R * (float) Math.sin(tipA + tipLen), rgba(Math.round(200 * A), 210, 240, 255), 0f, 1f);
-		g.translate(0f, 0.0015f, 0f);
-		// оранжевая точка в центре
-		stripes = false;
-		float dr = 0.092f * dotS * (1f + pulse * 0.30f);
-		if (dr > 0.003f) {
-			float da = Math.min(1f, dotS) * fade;
-			haloRing(g, dr * 0.9f, dr * 1.9f, rgba(Math.round(130 * da), 255, 110, 60), rgba(0, 255, 100, 50), 20, 0f, 1f);
+		// вспышка при ударе: голубое сияние вокруг
+		if (pulse > 0.02f) {
+			int bl = rgba(Math.round(170 * pulse * A), 70, 190, 255);
+			haloRing(g, RO * 0.9f, RO * 1.9f, bl, rgba(0, 40, 150, 255), 36, 0f, 1f);
 			g.translate(0f, 0.0015f, 0f);
-			disc(g, dr, rgba(Math.round(255 * da), 255, Math.round(120 + 110 * white), Math.round(78 + 150 * white)), rgba(Math.round(255 * da), 255, 98, 58), 20, 0f, 1f);
 		}
-		stripes = true;
+		direct = dd;
+		wobA = ww;
+
+		// внешнее тонкое кольцо и серп
+		float th = 0.0075f, gl = 0.013f + 0.02f * pulse;
+		int cOuterE = rgba(Math.round(235 * A), 38, 160, 238), cOuterC = rgba(Math.round(255 * A), 62, 192, 245), cOuterG = rgba(0, 20, 110, 230);
+		ringProf(g, 0f, Gfx.TAU, RO, th, gl, cOuterG, cOuterE, cOuterC, 0f, 1f);
+		g.translate(0f, 0.0015f, 0f);
+		crescent(g, crMid, 0.95f, RO, th, 0.036f, 0.012f + 0.02f * pulse, rgba(Math.round(255 * A), 40, 178, 240), cOuterG, 1f);
+		g.translate(0f, 0.0015f, 0f);
+
+		// внутреннее кольцо: цветовое расслоение при глитче (красная и голубая копии), затем основное светло-голубое
+		float half = 0.15f;
+		if (gk > 0.12f) {
+			float sp = Math.min(1f, gk) * 0.55f * A;
+			twoArcs(g, gapPhi, half, RI, THI * 0.85f, 0f, rgba(0, 255, 60, 90), rgba(Math.round(150 * sp), 255, 60, 100), rgba(Math.round(190 * sp), 255, 90, 120), -du, 1f);
+			twoArcs(g, gapPhi, half, RI, THI * 0.85f, 0f, rgba(0, 40, 255, 255), rgba(Math.round(150 * sp), 40, 235, 255), rgba(Math.round(190 * sp), 90, 255, 255), du, 1f);
+			g.translate(0f, 0.0015f, 0f);
+		}
+		float white = Math.min(1f, pulse * 0.4f);
+		int cE = rgba(Math.round(235 * A), Math.round(100 + 120 * white), Math.round(196 + 49 * white), 242);
+		int cC = rgba(Math.round(255 * A), Math.round(172 + 78 * white), Math.round(230 + 25 * white), 250);
+		int cG = rgba(0, 70, 160, 235);
+		twoArcs(g, gapPhi, half, RI, THI, 0.012f + 0.016f * pulse, cG, cE, cC, 0f, 1f);
+		g.translate(0f, 0.0015f, 0f);
+
+		// угловые треугольники (раз в цикл на 0.2 секунды)
+		if (triA > 0.02f) {
+			float jx = gk > 0.1f ? (hash(step, 41, seed) - 0.5f) * 0.05f * gk : 0f, jy = gk > 0.1f ? (hash(step, 42, seed) - 0.5f) * 0.05f * gk : 0f;
+			corner(g, -1f, -1f, triA, jx, jy);
+			corner(g, 1f, -1f, triA, jx, jy);
+			corner(g, -1f, 1f, triA, jx, jy);
+			corner(g, 1f, 1f, triA, jx, jy);
+			g.translate(0f, 0.0015f, 0f);
+		}
+
+		// оранжевая точка в центре
+		float dr = dotR * RO * dotS * (1f + pulse * 0.25f);
+		if (dr > 0.002f) {
+			float da = Math.min(1f, dotS) * fade;
+			boolean flash = s < 0.0167f;
+			float cu = 0f, cv = 0f;
+			if (gk > 0.1f) {
+				dr *= 1f + 0.35f * gk * (hash(step, 51, seed) - 0.5f) * 2f;
+				cu = (hash(step, 52, seed) - 0.5f) * 0.05f * gk;
+				cv = (hash(step, 53, seed) - 0.5f) * 0.05f * gk;
+			}
+			direct = true;
+			wobA = 0f;
+			dot(g, dr, da, flash, cu, cv);
+		}
+		direct = true;
+		wobA = 0f;
 		g.pop();
 	}
 }

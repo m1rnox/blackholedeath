@@ -257,6 +257,11 @@ public class SettingsScreen extends Screen {
 				l.add(toggle("Руки в первом лице", () -> Settings.pickHands, () -> Settings.pickHands = !Settings.pickHands));
 				l.add(toggle("Звуки кирки (доставание, взмах по воздуху, удар)", () -> Settings.pickSounds, () -> Settings.pickSounds = !Settings.pickSounds));
 				l.add(toggle("Звуки ломания Fortnite (каждый блок — следующая запись)", () -> Settings.pickMineSnd, () -> Settings.pickMineSnd = !Settings.pickMineSnd));
+				l.add(choice("Громкость звуков ломания по кругу", () -> Math.round(Settings.pickMineVol * 100f) + "%",
+						() -> {
+							Settings.pickMineVol = Settings.next(Settings.pickMineVol, Settings.MINE_VOLS);
+							Sounds.previewMine();
+						}));
 				l.add(toggle("Круг-мишень на блоке (как в Fortnite)", () -> Settings.pickRing, () -> Settings.pickRing = !Settings.pickRing));
 				l.add(choice("Размер круга-мишени", () -> "x" + Settings.pickRingSize,
 						() -> Settings.pickRingSize = Settings.next(Settings.pickRingSize, Settings.RING_SIZES)));

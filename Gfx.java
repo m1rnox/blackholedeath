@@ -691,6 +691,30 @@ final class Gfx {
 		vx(a[0], a[1], a[2], ca);
 	}
 
+	/**
+	 * Одиночный треугольник для конвейера TRIANGLE_STRIP (лента): по краям добавлены повторные вершины («склейка»), поэтому
+	 * соседние фигуры не соединяются длинными лишними треугольниками. Если игра не отсекает обратные грани, рисуется одна сторона.
+	 */
+	void tri(float[] a, float[] b, float[] c, int ca, int cb, int cc) {
+		vx(a[0], a[1], a[2], ca);
+		vx(a[0], a[1], a[2], ca);
+		vx(b[0], b[1], b[2], cb);
+		vx(c[0], c[1], c[2], cc);
+		vx(c[0], c[1], c[2], cc);
+		if (!noCull) {
+			vx(a[0], a[1], a[2], ca);
+			vx(a[0], a[1], a[2], ca);
+			vx(c[0], c[1], c[2], cc);
+			vx(b[0], b[1], b[2], cb);
+			vx(b[0], b[1], b[2], cb);
+		}
+	}
+
+	/** Умножает текущую матрицу на базис: локальный x → (ux,uy,uz), y → (nx,ny,nz), z → (wx,wy,wz). */
+	void basis(float ux, float uy, float uz, float nx, float ny, float nz, float wx, float wy, float wz) {
+		m.mul(new Matrix4f(ux, uy, uz, 0f, nx, ny, nz, 0f, wx, wy, wz, 0f, 0f, 0f, 0f, 1f));
+	}
+
 	/** Точка из кольцевого буфера (без выделения памяти). Не хранить дольше нескольких вызовов. */
 	static float[] p(float x, float y, float z) {
 		float[] a = RING[ringIdx];

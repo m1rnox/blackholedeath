@@ -78,6 +78,16 @@ final class Sounds {
 
 	private Sounds() { }
 
+	/** Короткий пример звука ломания на выбранной громкости (при переключении громкости в настройках; в меню без мира — тишина). */
+	static void previewMine() {
+		Minecraft mc = Minecraft.getInstance();
+		if (mc.level == null || mc.player == null) {
+			return;
+		}
+		net.minecraft.world.phys.Vec3 p = mc.player.getEyePosition();
+		play(mc.level, FN_MINE[0], p.x, p.y, p.z, Math.max(0.05f, Math.min(1f, Settings.pickMineVol)), 1.0f);
+	}
+
 	/** Событие создаётся без регистрации в реестре, поэтому мод остаётся чисто клиентским. */
 	private static SoundEvent ev(String name) {
 		return SoundEvent.createVariableRangeEvent(Identifier.fromNamespaceAndPath(BlackHoleDeathClient.MOD_ID, name));

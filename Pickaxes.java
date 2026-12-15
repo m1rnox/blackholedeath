@@ -696,7 +696,7 @@ final class Pickaxes {
 		}
 		int idx = veinIdx;
 		Vec3 p = mc.player.getEyePosition();
-		Sounds.play(mc.level, Sounds.FN_MINE[idx], p.x, p.y, p.z, 1.0f, 1.0f);
+		Sounds.play(mc.level, Sounds.FN_MINE[idx], p.x, p.y, p.z, Math.max(0.05f, Math.min(1f, Settings.pickMineVol)), 1.0f);
 		lastMineIdx = idx;
 		lastMineAt = now;
 		veinIdx = (idx + 1) % 8;
