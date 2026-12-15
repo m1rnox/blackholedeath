@@ -143,15 +143,24 @@ final class Settings {
 	static boolean pickHands = true;
 	static boolean pickSounds = true;
 	static int pickSel = 3;
-	static final String[] pickMap = {"", "", "", "", "", "", ""};
+	/** Что кирка заменяет: 0..6 топоры (дерево, камень, медь, железо, золото, алмаз, незерит), 7..13 кирки в том же порядке. */
+	static final String[] pickMap = {"", "", "", "", "", "", "", "", "", "", "", "", "", ""};
+	static boolean pickMineSnd = true;
+	static boolean pickDeathFx = true;
+	/** Яркость кирки (множитель света). */
+	static float pickBright = 1.4f;
+	static final float[] PICK_BRIGHTS = {0.8f, 1.0f, 1.2f, 1.4f, 1.7f, 2.0f, 2.5f};
+	/** Детализация модели: 0 авто, 1 лёгкая, 2 средняя, 3 высокая, 4 максимум. */
+	static int pickDetail = 0;
+	static final String[] PICK_DETAIL_NAMES = {"Авто (по скорости игры)", "Лёгкая (7 тыс. треугольников)", "Средняя (16 тыс.)", "Высокая (37 тыс.)", "Максимум 4K (94 тыс.)"};
 	static float pickSize = 1.0f;
 	/** Скорость доставания и скорость удара кирки (отдельно), качество модели и отражения окружающего мира. */
 	static float pickSpeed = 1.0f;
 	static float pickSwingSpeed = 1.0f;
-	static boolean pickHiRes = true;
 	static boolean pickReflect = true;
 	static final float[] PICK_SPEEDS = {0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 2.0f, 2.5f, 3.0f, 4.0f};
-	static final String[] AXE_NAMES = {"Деревянный топор", "Каменный топор", "Медный топор", "Железный топор", "Золотой топор", "Алмазный топор", "Незеритовый топор"};
+	static final String[] AXE_NAMES = {"Деревянный топор", "Каменный топор", "Медный топор", "Железный топор", "Золотой топор", "Алмазный топор", "Незеритовый топор",
+			"Деревянная кирка", "Каменная кирка", "Медная кирка", "Железная кирка", "Золотая кирка", "Алмазная кирка", "Незеритовая кирка"};
 	static final float[] KNIFE_SIZES = {0.6f, 0.8f, 1.0f, 1.25f, 1.5f, 2.0f};
 	static boolean arrowShahed = true;
 	static boolean arrowLanding = false;
@@ -339,11 +348,14 @@ final class Settings {
 		pickSize = flt(p, "pickSize", pickSize);
 		pickSpeed = Math.max(0.3f, Math.min(4f, flt(p, "pickSpeed", pickSpeed)));
 		pickSwingSpeed = Math.max(0.3f, Math.min(4f, flt(p, "pickSwingSpeed", pickSwingSpeed)));
-		pickHiRes = bool(p, "pickHiRes", pickHiRes);
+		pickDetail = Math.max(0, Math.min(4, (int) flt(p, "pickDetail", pickDetail)));
+		pickBright = Math.max(0.5f, Math.min(3f, flt(p, "pickBright", pickBright)));
+		pickMineSnd = bool(p, "pickMineSnd", pickMineSnd);
+		pickDeathFx = bool(p, "pickDeathFx", pickDeathFx);
 		pickReflect = bool(p, "pickReflect", pickReflect);
-		pickSel = Math.max(0, Math.min(SWORD_IDS.length - 1, (int) flt(p, "pickSel", pickSel)));
-		for (int i = 0; i < SWORD_IDS.length; i++) {
-			pickMap[i] = p.getProperty("pick_" + SWORD_IDS[i], "");
+		pickSel = Math.max(0, Math.min(pickMap.length - 1, (int) flt(p, "pickSel", pickSel)));
+		for (int i = 0; i < pickMap.length; i++) {
+			pickMap[i] = p.getProperty((i < SWORD_IDS.length ? "pick_" : "pickp_") + SWORD_IDS[i % SWORD_IDS.length], "");
 		}
 		arrowShahed = bool(p, "arrowShahed", arrowShahed);
 		arrowLanding = bool(p, "arrowLanding", arrowLanding);
@@ -487,11 +499,14 @@ final class Settings {
 		p.setProperty("pickSize", String.valueOf(pickSize));
 		p.setProperty("pickSpeed", String.valueOf(pickSpeed));
 		p.setProperty("pickSwingSpeed", String.valueOf(pickSwingSpeed));
-		p.setProperty("pickHiRes", String.valueOf(pickHiRes));
+		p.setProperty("pickDetail", String.valueOf(pickDetail));
+		p.setProperty("pickBright", String.valueOf(pickBright));
+		p.setProperty("pickMineSnd", String.valueOf(pickMineSnd));
+		p.setProperty("pickDeathFx", String.valueOf(pickDeathFx));
 		p.setProperty("pickReflect", String.valueOf(pickReflect));
 		p.setProperty("pickSel", String.valueOf(pickSel));
-		for (int i = 0; i < SWORD_IDS.length; i++) {
-			p.setProperty("pick_" + SWORD_IDS[i], pickMap[i]);
+		for (int i = 0; i < pickMap.length; i++) {
+			p.setProperty((i < SWORD_IDS.length ? "pick_" : "pickp_") + SWORD_IDS[i % SWORD_IDS.length], pickMap[i]);
 		}
 		p.setProperty("arrowShahed", String.valueOf(arrowShahed));
 		p.setProperty("arrowLanding", String.valueOf(arrowLanding));

@@ -10,6 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.phys.Vec3;
 
@@ -39,6 +40,8 @@ final class DeathFx {
 	static final Set<Integer> PROTECTED = new HashSet<>();
 	private static final Set<Integer> SUPPRESS = new HashSet<>();
 	private static int lastAttackedId = -1;
+	/** Последний удар локального игрока был кирой Fortnite (для особой анимации убийства). */
+	private static boolean lastAttackPick;
 	private static long lastAttackTick = -1000;
 	private static long currentTick = 0;
 
@@ -53,6 +56,7 @@ final class DeathFx {
 			}
 			if (mc.player != null && player == mc.player) {
 				lastAttackedId = entity.getId();
+				lastAttackPick = Pickaxes.holdingPick(mc);
 				Pvp.onAttack(entity);
 				KnifeAssist.onAttackEntity(mc, entity);
 				Pickaxes.onAttackEntity(mc, entity);
@@ -93,6 +97,10 @@ final class DeathFx {
 		MaceFx.tick(mc, level, tick, now);
 		ArrowShahed.tick(mc, level, tick, now);
 
+		if (Settings.pickDeathFx && lastAttackPick && tick - lastAttackTick <= 200 && Pickaxes.holdingPick(mc)) {
+			fortniteKill(mc, level, tick, now);
+		}
+
 		if (Settings.death != Settings.Death.OFF) {
 			for (Mob mob : new ArrayList<>(Tracker.MOBS.values())) {
 				if (mob.isRemoved() || !mob.isDeadOrDying() || mob.deathTime > 6) {
@@ -131,6 +139,34 @@ final class DeathFx {
 			}
 			fx.tick(level, tick, now);
 		}
+	}
+
+	/** Убийство кирой: вместо обычного эффекта запускаем анимацию Fortnite (для мобов и игроков, которых добил локальный игрок). */
+	private static void fortniteKill(Minecraft mc, ClientLevel level, long tick, long now) {
+		if (lastAttackedId < 0 || STARTED.contains(lastAttackedId)) {
+			return;
+		}
+		LivingEntity victim = null;
+		Mob mob = Tracker.MOBS.get(lastAttackedId);
+		if (mob != null) {
+			victim = mob;
+		} else {
+			for (LivingEntity p : level.players()) {
+				if (p.getId() == lastAttackedId && p != mc.player) {
+					victim = p;
+					break;
+				}
+			}
+		}
+		if (victim == null || victim.isRemoved() || !victim.isDeadOrDying() || victim.deathTime > 6) {
+			return;
+		}
+		EntityType<?> type = victim.getType();
+		if (type == EntityType.ENDER_DRAGON || type == EntityType.WITHER) {
+			return;
+		}
+		STARTED.add(victim.getId());
+		FX.add(new FortniteFx(level, victim, tick, now));
 	}
 
 	static void render(Gfx g, long now) {

@@ -252,10 +252,12 @@ public class SettingsScreen extends Screen {
 			}
 			case PICK_TAB -> {
 				l.add(toggle("Кирки (вкл/выкл всё)", () -> Settings.pickOn, () -> Settings.pickOn = !Settings.pickOn));
-				l.add(choice("Для какого топора выбираем кирку", () -> Settings.AXE_NAMES[Settings.pickSel],
-						() -> Settings.pickSel = (Settings.pickSel + 1) % Settings.SWORD_IDS.length));
+				l.add(choice("Для какого топора или кирки выбираем модель", () -> Settings.AXE_NAMES[Settings.pickSel],
+						() -> Settings.pickSel = (Settings.pickSel + 1) % Settings.pickMap.length));
 				l.add(toggle("Руки в первом лице", () -> Settings.pickHands, () -> Settings.pickHands = !Settings.pickHands));
-				l.add(toggle("Звуки (доставание / взмах / удар)", () -> Settings.pickSounds, () -> Settings.pickSounds = !Settings.pickSounds));
+				l.add(toggle("Звуки кирки (доставание, взмах по воздуху, удар)", () -> Settings.pickSounds, () -> Settings.pickSounds = !Settings.pickSounds));
+				l.add(toggle("Звуки добычи Fortnite (нарастают, пока ломаешь блок)", () -> Settings.pickMineSnd, () -> Settings.pickMineSnd = !Settings.pickMineSnd));
+				l.add(toggle("Анимация убийства как в Fortnite", () -> Settings.pickDeathFx, () -> Settings.pickDeathFx = !Settings.pickDeathFx));
 				l.add(choice("Размер кирки", () -> "x" + Settings.pickSize,
 						() -> Settings.pickSize = Settings.next(Settings.pickSize, Settings.KNIFE_SIZES)));
 				l.add(choice("Скорость доставания", () -> "x" + Settings.pickSpeed,
@@ -263,7 +265,10 @@ public class SettingsScreen extends Screen {
 				l.add(choice("Скорость удара", () -> "x" + Settings.pickSwingSpeed,
 						() -> Settings.pickSwingSpeed = Settings.next(Settings.pickSwingSpeed, Settings.PICK_SPEEDS)));
 				l.add(toggle("Отражения мира (небо, солнце, свет)", () -> Settings.pickReflect, () -> Settings.pickReflect = !Settings.pickReflect));
-				l.add(toggle("Максимальная детализация модели (4K)", () -> Settings.pickHiRes, () -> Settings.pickHiRes = !Settings.pickHiRes));
+				l.add(choice("Детализация модели", () -> Settings.PICK_DETAIL_NAMES[Settings.pickDetail],
+						() -> Settings.pickDetail = (Settings.pickDetail + 1) % Settings.PICK_DETAIL_NAMES.length));
+				l.add(choice("Яркость кирки", () -> "x" + Settings.pickBright,
+						() -> Settings.pickBright = Settings.next(Settings.pickBright, Settings.PICK_BRIGHTS)));
 				Item none = choice("Обычный топор (без кирки)", () -> Settings.pickMap[Settings.pickSel].isEmpty() ? "ВЫБРАН" : "",
 						() -> Settings.pickMap[Settings.pickSel] = "");
 				none.selFn = () -> Settings.pickMap[Settings.pickSel].isEmpty();
@@ -277,8 +282,8 @@ public class SettingsScreen extends Screen {
 					it.selFn = () -> Settings.pickMap[Settings.pickSel].equals(pid);
 					l.add(it);
 				}
-				l.add(new Item("Выберите топор в строке выше, затем кирку. Клюшка держится двумя руками;", null, null, null, null));
-				l.add(new Item("при доставании вылетает из-за спины. Скорость анимации: x0.5 медленно ... x2.5 быстро.", null, null, null, null));
+				l.add(new Item("Выберите топор или кирку в строке выше, затем модель. Клюшка держится двумя руками;", null, null, null, null));
+				l.add(new Item("при доставании вылетает из-за спины. Если падает FPS: «Детализация» = Лёгкая или Авто.", null, null, null, null));
 			}
 			case SHADER_TAB -> {
 				l.add(choice("Шейдеры (экранные)", () -> Settings.SHADER_NAMES[Settings.shaderLevel],

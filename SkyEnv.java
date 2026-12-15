@@ -66,12 +66,7 @@ final class SkyEnv {
 				}
 			}
 		}
-		if (mDay == null) {
-			try {
-				mDay = c.getMethod("getGameTime");
-			} catch (Throwable ignore) {
-			}
-		}
+		// если время суток найти не удалось — считаем, что день (раньше брали игровое время, из-за чего кирка могла «жить» в ночи)
 		try {
 			mRain = c.getMethod("getRainLevel", float.class);
 		} catch (Throwable ignore) {
@@ -215,7 +210,7 @@ final class SkyEnv {
 		sz = tz / l;
 		float cl = 1f - 0.9f * rn;
 		if (moon) {
-			sunI = 0.22f * (1f - d) * cl;
+			sunI = 0.40f * (1f - d) * cl;
 			set(sunC, 0.60f, 0.70f, 1.00f);
 		} else {
 			sunI = d * cl * (0.55f + 0.45f * sm(0f, 0.35f, ca));
@@ -340,16 +335,32 @@ final class SkyEnv {
 			b += (ab - b) * k;
 		}
 		float in = 0.03f + 0.38f * blockVis * blockVis;
-		float k = 0.06f + 0.94f * sv;
-		o[0] = r * k + in * 1.00f * (blockVis > 0.05f ? 1f : 0.25f);
-		o[1] = g * k + in * 0.72f * (blockVis > 0.05f ? 1f : 0.25f);
-		o[2] = b * k + in * 0.42f * (blockVis > 0.05f ? 1f : 0.25f);
+		// даже в пещере и ночью кирка не чёрная: небо не опускается ниже трети, плюс мягкий «студийный» свет
+		float k = 0.34f + 0.66f * sv;
+		float st = studio(x, y, z, rough);
+		o[0] = r * k + in * 1.00f * (blockVis > 0.05f ? 1f : 0.25f) + st * 0.96f;
+		o[1] = g * k + in * 0.72f * (blockVis > 0.05f ? 1f : 0.25f) + st * 1.00f;
+		o[2] = b * k + in * 0.42f * (blockVis > 0.05f ? 1f : 0.25f) + st * 1.06f;
+	}
+
+	/**
+	 * Мягкий «студийный» свет, всегда одинаковый по миру: большой софтбокс сверху, светлая полоса сбоку и тёмный пол.
+	 * Благодаря ему металл всегда показывает градиент (светлое/тёмное), а не плоский серый цвет.
+	 */
+	private static float studio(float x, float y, float z, float rough) {
+		float top = sm(0.35f, 0.95f, y);
+		float side = sm(0.55f, 0.95f, x * 0.8f + z * 0.55f) * (1f - sm(0.2f, 0.7f, Math.abs(y)));
+		float rim = sm(0.5f, 0.95f, -x * 0.7f - z * 0.4f) * (1f - sm(0.1f, 0.6f, Math.abs(y)));
+		float floor = sm(0f, -0.6f, y);
+		float base = 0.07f + 0.05f * (1f - floor);
+		float v = base + 0.34f * top + 0.18f * side + 0.12f * rim;
+		return v * (1f - 0.55f * rough);
 	}
 
 	/** Освещённость поверхности с нормалью (nx,ny,nz): рассеянный свет неба/земли и света от солнца, линейный цвет. */
 	static void diffuse(float nx, float ny, float nz, float[] o) {
 		float hemi = 0.5f + 0.5f * ny;
-		float sv = 0.10f + 0.90f * skyVis;
+		float sv = 0.34f + 0.66f * skyVis;
 		float ar = (gnd[0] * 1.2f + ((hor[0] + zen[0]) * 0.5f - gnd[0] * 1.2f) * hemi) * sv;
 		float ag = (gnd[1] * 1.2f + ((hor[1] + zen[1]) * 0.5f - gnd[1] * 1.2f) * hemi) * sv;
 		float ab = (gnd[2] * 1.2f + ((hor[2] + zen[2]) * 0.5f - gnd[2] * 1.2f) * hemi) * sv;
@@ -357,9 +368,9 @@ final class SkyEnv {
 		float wrap = Math.max(0f, (nl + 0.25f) / 1.25f);
 		float s = wrap * wrap * 2.6f * sunI * skyVis * skyVis;
 		float bl = blockVis * blockVis;
-		o[0] = ar + sunC[0] * s + 0.65f * bl + 0.03f;
-		o[1] = ag + sunC[1] * s + 0.45f * bl + 0.03f;
-		o[2] = ab + sunC[2] * s + 0.24f * bl + 0.035f;
+		o[0] = ar + sunC[0] * s + 0.65f * bl + 0.10f + 0.10f * hemi;
+		o[1] = ag + sunC[1] * s + 0.45f * bl + 0.10f + 0.10f * hemi;
+		o[2] = ab + sunC[2] * s + 0.24f * bl + 0.11f + 0.11f * hemi;
 	}
 
 	static boolean night() {

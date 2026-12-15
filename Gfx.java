@@ -618,9 +618,9 @@ final class Gfx {
 				}
 			}
 			// тональная коррекция ACES и гамма
-			or = tone(or * 0.80f);
-			og = tone(og * 0.80f);
-			ob = tone(ob * 0.80f);
+			or = tone(or * 0.80f * skyBright);
+			og = tone(og * 0.80f * skyBright);
+			ob = tone(ob * 0.80f * skyBright);
 			int ir = Math.min(255, (int) (or * 255f + 0.5f)), ig = Math.min(255, (int) (og * 255f + 0.5f)), ib = Math.min(255, (int) (ob * 255f + 0.5f));
 			mcol[v] = (c & 0xFF000000) | (ir << 16) | (ig << 8) | ib;
 		}
@@ -633,6 +633,9 @@ final class Gfx {
 			put(mp[b * 3], mp[b * 3 + 1], mp[b * 3 + 2], mcol[b]);
 			put(mp[c * 3], mp[c * 3 + 1], mp[c * 3 + 2], mcol[c]);
 			put(mp[d * 3], mp[d * 3 + 1], mp[d * 3 + 2], mcol[d]);
+			if (noCull) {
+				continue;
+			}
 			put(mp[d * 3], mp[d * 3 + 1], mp[d * 3 + 2], mcol[d]);
 			put(mp[c * 3], mp[c * 3 + 1], mp[c * 3 + 2], mcol[c]);
 			put(mp[b * 3], mp[b * 3 + 1], mp[b * 3 + 2], mcol[b]);
@@ -644,9 +647,16 @@ final class Gfx {
 				continue;
 			}
 			raw(a, b, c);
-			raw(c, b, a);
+			if (!noCull) {
+				raw(c, b, a);
+			}
 		}
 	}
+
+	/** Общая яркость кирки (множитель до тональной коррекции), из настройки. */
+	static float skyBright = 1.4f;
+	/** Конвейер рисует обе стороны граней без отсечения: непрозрачные сетки можно выводить одной стороной. */
+	static boolean noCull;
 
 	private static float tone(float x) {
 		if (x <= 0f) {

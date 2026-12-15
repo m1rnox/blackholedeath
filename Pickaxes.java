@@ -37,35 +37,79 @@ final class Pickaxes {
 		int nq, nt;
 	}
 
-	private static Part[] parts, partsHi, partsLo;
-	private static boolean failedHi, failedLo;
+	private static Part[] parts;
 	static float gripTop = 0.235f, shaftTop = 1.035f, neckTop = 1.135f;
+	private static final String[] LOD_FILES = {"driver_min.bin", "driver_mid.bin", "driver_lo.bin", "driver.bin"};
+	private static final Part[][] lodParts = new Part[4][];
+	private static final boolean[] lodFailed = new boolean[4];
+	/** Какой из уровней (0 лёгкий … 3 максимум) сейчас рисуется. */
+	private static int lod = 1;
+	/** Авто-режим: уровень, выбранный по замеру времени; запрет подъёма после просадки. */
+	private static int autoLod = 1;
+	private static float emaMs = 1f;
+	private static int autoFrames;
+	private static long autoBanUntil, autoLastChange;
+	private static int autoBanLevel = 99;
+	private static long autoBanDur = 45_000L;
 
-	/** Выбирает модель по настройке: максимальная детализация (~78 тыс. треугольников) или обычная (~37 тыс.). */
+	private static Part[] lodGet(int l) {
+		if (lodParts[l] == null && !lodFailed[l]) {
+			lodParts[l] = load(LOD_FILES[l]);
+			lodFailed[l] = lodParts[l] == null;
+		}
+		return lodParts[l];
+	}
+
+	/** Выбирает модель по настройке «Детализация»: авто, лёгкая (7 тыс. треугольников), средняя (16 тыс.), высокая (37 тыс.), максимум (94 тыс.). */
 	static synchronized boolean ensure() {
-		if (Settings.pickHiRes) {
-			if (partsHi == null && !failedHi) {
-				partsHi = load("driver.bin");
-				failedHi = partsHi == null;
+		int want = Settings.pickDetail == 0 ? autoLod : Settings.pickDetail - 1;
+		for (int d = 0; d < 7; d++) {
+			// сначала нужный уровень, затем более лёгкие, потом более тяжёлые
+			int l = d <= want ? want - d : d;
+			if (l < 0 || l > 3) {
+				continue;
 			}
-			if (partsHi != null) {
-				parts = partsHi;
+			Part[] p = lodGet(l);
+			if (p != null) {
+				parts = p;
+				lod = l;
 				return true;
 			}
 		}
-		if (partsLo == null && !failedLo) {
-			partsLo = load("driver_lo.bin");
-			failedLo = partsLo == null;
-		}
-		if (partsLo != null) {
-			parts = partsLo;
-			return true;
-		}
-		if (partsHi != null) {
-			parts = partsHi;
-			return true;
-		}
 		return false;
+	}
+
+	/**
+	 * Авто-качество: меряем, сколько мс за кадр занимает отрисовка кирки, и подбираем уровень.
+	 * Больше порога — спускаемся на уровень ниже (и на время запрещаем возвращаться на тот, что не потянули);
+	 * сильно меньше порога и давно ничего не менялось — осторожно пробуем уровень выше (не выше «Высокого»).
+	 */
+	private static void autoTune(float ms, long now) {
+		if (Settings.pickDetail != 0) {
+			autoFrames = 0;
+			return;
+		}
+		if (++autoFrames < 90) {
+			return;
+		}
+		emaMs += (ms - emaMs) * 0.06f;
+		if (autoFrames < 150) {
+			emaMs = ms;
+			return;
+		}
+		float hi = 2.2f - 0.5f * autoLod;
+		if (emaMs > hi && autoLod > 0 && now - autoLastChange > 700) {
+			autoBanLevel = autoLod;
+			autoBanDur = Math.min(900_000L, autoBanDur * 2);
+			autoBanUntil = now + autoBanDur;
+			autoLod--;
+			autoLastChange = now;
+			autoFrames = 100;
+		} else if (emaMs < 0.45f * hi && autoLod < 2 && now - autoLastChange > 6000 && (autoLod + 1 < autoBanLevel || now > autoBanUntil)) {
+			autoLod++;
+			autoLastChange = now;
+			autoFrames = 100;
+		}
 	}
 
 	/** Склеивает подряд идущие треугольники с общим ребром в четырёхугольники с той же диагональю; остальные остаются треугольниками. */
@@ -190,19 +234,20 @@ final class Pickaxes {
 
 	// ------------------------------------------------------------------ предметы
 
-	private static Item[] axes;
+	private static Item[] tools;
 
-	/** Номер топора (по Settings.SWORD_IDS: дерево, камень, медь, железо, золото, алмаз, незерит) или -1. */
+	/** Номер инструмента: 0..6 топоры (дерево, камень, медь, железо, золото, алмаз, незерит), 7..13 кирки в том же порядке; иначе -1. */
 	private static int axeIndex(ItemStack s) {
 		if (s == null) {
 			return -1;
 		}
-		if (axes == null) {
-			axes = new Item[] {Items.WOODEN_AXE, Items.STONE_AXE, Items.COPPER_AXE, Items.IRON_AXE, Items.GOLDEN_AXE,
-					Items.DIAMOND_AXE, Items.NETHERITE_AXE};
+		if (tools == null) {
+			tools = new Item[] {Items.WOODEN_AXE, Items.STONE_AXE, Items.COPPER_AXE, Items.IRON_AXE, Items.GOLDEN_AXE,
+					Items.DIAMOND_AXE, Items.NETHERITE_AXE, Items.WOODEN_PICKAXE, Items.STONE_PICKAXE, Items.COPPER_PICKAXE,
+					Items.IRON_PICKAXE, Items.GOLDEN_PICKAXE, Items.DIAMOND_PICKAXE, Items.NETHERITE_PICKAXE};
 		}
-		for (int i = 0; i < axes.length; i++) {
-			if (s.is(axes[i])) {
+		for (int i = 0; i < tools.length; i++) {
+			if (s.is(tools[i])) {
 				return i;
 			}
 		}
@@ -212,6 +257,11 @@ final class Pickaxes {
 	private static int heldAxe(Minecraft mc) {
 		int i = axeIndex(mc.player.getMainHandItem());
 		return i >= 0 && !Settings.pickMap[i].isEmpty() ? i : -1;
+	}
+
+	/** Держит ли игрок сейчас инструмент, на который надета кирка (для анимации убийства). */
+	static boolean holdingPick(Minecraft mc) {
+		return Settings.pickOn && !Settings.vanilla && mc != null && mc.player != null && heldAxe(mc) >= 0;
 	}
 
 	/** Код кирки для клавиши подмены модели топора в инвентаре и руке (0 — нет). */
@@ -401,6 +451,7 @@ final class Pickaxes {
 		if (!ensure()) {
 			return;
 		}
+		Gfx.skyBright = Settings.pickBright;
 		float sc = BASE_SCALE * size;
 		p = hands ? scaled(p) : p;
 		float[] d = shaftDir(p);
@@ -548,6 +599,122 @@ final class Pickaxes {
 
 	private static long lastHitSound;
 
+	// ------------------------------------------------------------------ звуки добычи Fortnite
+	// Пока ломаешь один и тот же блок, раз в ~0,9 с играет следующий по силе удар из записи (8 штук: от слабого к сильному);
+	// когда блок сломался — самый сильный удар. Если блок сменился или ломать перестали, счёт начинается заново.
+
+	private static final long NONE = Long.MIN_VALUE;
+	private static long mineKey = NONE, mineNext, mineSeen, mineCheck;
+	private static Object minePos;
+	private static int mineIdx;
+	private static java.lang.reflect.Method mHitPos, mAsLong, mGetState, mIsAir;
+	private static boolean mineReflFailed;
+
+	private static void mineReset() {
+		mineKey = NONE;
+		minePos = null;
+		mineIdx = 0;
+	}
+
+	private static Object targetBlockPos(Minecraft mc) {
+		try {
+			Object hr = Minecraft.class.getField("hitResult").get(mc);
+			if (hr == null) {
+				return null;
+			}
+			Object type = hr.getClass().getMethod("getType").invoke(hr);
+			if (!"BLOCK".equals(((Enum<?>) type).name())) {
+				return null;
+			}
+			if (mHitPos == null) {
+				mHitPos = hr.getClass().getMethod("getBlockPos");
+			}
+			return mHitPos.invoke(hr);
+		} catch (Throwable t) {
+			mineReflFailed = true;
+			return null;
+		}
+	}
+
+	private static boolean blockGone(Minecraft mc, Object pos) {
+		try {
+			if (mGetState == null) {
+				mGetState = mc.level.getClass().getMethod("getBlockState", Class.forName("net.minecraft.core.BlockPos"));
+			}
+			Object st = mGetState.invoke(mc.level, pos);
+			if (st == null) {
+				return false;
+			}
+			if (mIsAir == null) {
+				mIsAir = st.getClass().getMethod("isAir");
+			}
+			return (Boolean) mIsAir.invoke(st);
+		} catch (Throwable t) {
+			mineReflFailed = true;
+			return false;
+		}
+	}
+
+	private static void playMine(Minecraft mc, int idx, float vol) {
+		if (mc.level == null || mc.player == null) {
+			return;
+		}
+		Vec3 p = mc.player.getEyePosition();
+		Sounds.play(mc.level, Sounds.FN_MINE[Math.max(0, Math.min(7, idx))], p.x, p.y, p.z, vol, 0.98f + (float) Math.random() * 0.04f);
+	}
+
+	/** Вызывать каждый кадр, пока в руке кира. */
+	private static void mineSounds(Minecraft mc, long now) {
+		if (!Settings.pickMineSnd || mineReflFailed) {
+			mineReset();
+			return;
+		}
+		boolean held = KnifeAssist.attackHeld();
+		Object pos = held ? targetBlockPos(mc) : null;
+		if (pos != null) {
+			long key;
+			try {
+				if (mAsLong == null) {
+					mAsLong = pos.getClass().getMethod("asLong");
+				}
+				key = ((Number) mAsLong.invoke(pos)).longValue();
+			} catch (Throwable t) {
+				mineReflFailed = true;
+				return;
+			}
+			if (key != mineKey) {
+				// другой блок (или начали заново): считаем с первого, самого слабого удара
+				mineKey = key;
+				minePos = pos;
+				mineIdx = 0;
+				mineNext = now + 150L;
+				if (blockGone(mc, pos)) {
+					// прицел ещё смотрит на только что сломанный блок (воздух): не звучим
+					minePos = null;
+					mineNext = Long.MAX_VALUE;
+				}
+			}
+			mineSeen = now;
+			if (now >= mineNext) {
+				playMine(mc, mineIdx, 0.55f + 0.45f * Math.min(1f, mineIdx / 6f));
+				mineIdx = Math.min(7, mineIdx + 1);
+				mineNext = now + 900L;
+			}
+		}
+		// блок, который ломали, исчез (сломался): главный, самый сильный удар
+		if (mineKey != NONE && minePos != null && now - mineCheck >= 40L) {
+			mineCheck = now;
+			if (blockGone(mc, minePos)) {
+				playMine(mc, 7, 0.75f + 0.25f * Math.min(1f, mineIdx / 5f));
+				mineReset();
+				return;
+			}
+		}
+		if (mineKey != NONE && now - mineSeen > 1500L) {
+			mineReset();
+		}
+	}
+
 	private static float useBump(long now) {
 		float u = (now - useT0) / 320f;
 		return u < 0f || u >= 1f ? 0f : (float) Math.sin(Math.PI * u);
@@ -569,8 +736,10 @@ final class Pickaxes {
 		float a = Tracker.alpha(now);
 		float sw = Knives.attackAnim(mc, a);
 		KnifeAssist.pollKeys(mc, now);
+		mineSounds(mc, now);
 		if (idx != cur) {
 			cur = idx;
+			mineReset();
 			drawT0 = now;
 			swingT0 = -1;
 			sndDraw = false;
@@ -632,7 +801,7 @@ final class Pickaxes {
 				if (!sndHit && t >= T_IMPACT) {
 					sndHit = true;
 					double[] hit = new double[3];
-					if (KnifeAssist.target(mc, hit) == 1) {
+					if (KnifeAssist.target(mc, hit) == 1 && !(Settings.pickMineSnd && !mineReflFailed && KnifeAssist.attackHeld())) {
 						double dx = hit[0] - cam.x, dy = hit[1] - cam.y, dz = hit[2] - cam.z;
 						if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3 && now - lastHitSound >= 60) {
 							lastHitSound = now;
@@ -672,6 +841,8 @@ final class Pickaxes {
 		Tracker.Snap p = Tracker.PLAYER;
 		boolean first = KnifeAssist.firstPerson(mc, cam);
 		float size = Settings.pickSize;
+		Gfx.skyBright = Settings.pickBright;
+		long t0n = System.nanoTime();
 		float oldAmbient = g.ambient;
 		g.ambient = 1f;
 		g.push();
@@ -704,5 +875,6 @@ final class Pickaxes {
 		}
 		g.pop();
 		g.ambient = oldAmbient;
+		autoTune((System.nanoTime() - t0n) / 1_000_000f, now);
 	}
 }

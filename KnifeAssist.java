@@ -80,6 +80,11 @@ final class KnifeAssist {
 		}
 	}
 
+	/** Кнопка «атаковать/ломать» сейчас зажата (и не зажата «использовать»). */
+	static boolean attackHeld() {
+		return downM != null && atkDown && !useDown;
+	}
+
 	/** Взмах руки вызван правой кнопкой (открыл сундук, дверь, поставил блок), а не ударом. */
 	static boolean isUseSwing(long now) {
 		if (downM == null) {

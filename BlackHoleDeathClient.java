@@ -51,10 +51,10 @@ public class BlackHoleDeathClient implements ClientModInitializer {
 			}
 		}
 		// то же для кирок: клавиша на каждый вид топора прячет обычный топор, если на нём стоит кирка
-		KeyMapping[] pickKeys = new KeyMapping[sw];
-		for (int i = 0; i < sw; i++) {
+		KeyMapping[] pickKeys = new KeyMapping[Settings.pickMap.length];
+		for (int i = 0; i < pickKeys.length; i++) {
 			pickKeys[i] = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-					"key.blackholedeath.pick_" + Settings.SWORD_IDS[i], InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, hidden));
+					"key.blackholedeath." + (i < sw ? "pick_" : "pickp_") + Settings.SWORD_IDS[i % sw], InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_UNKNOWN, hidden));
 		}
 		// настоящая клавиша: осмотр ножа (анимация), по умолчанию Z
 		KeyMapping inspectKey = KeyMappingHelper.registerKeyMapping(new KeyMapping(

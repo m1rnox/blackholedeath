@@ -13,6 +13,40 @@ import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderContext;
 final class FxRenderer {
 	private FxRenderer() { }
 
+	private static boolean cullProbed;
+
+	/**
+	 * Узнаёт у игры, отсекает ли конвейер обратные грани. Если отсечения нет, непрозрачная кирка рисуется одной стороной
+	 * (вдвое меньше вершин); если отсечение есть или узнать не удалось — как раньше, обеими сторонами.
+	 */
+	private static void probeCull() {
+		cullProbed = true;
+		try {
+			Object rt = RenderTypes.debugFilledBox();
+			Object pipe = null;
+			for (Class<?> c = rt.getClass(); c != null && pipe == null; c = c.getSuperclass()) {
+				for (java.lang.reflect.Method m : c.getDeclaredMethods()) {
+					if (m.getParameterCount() == 0 && m.getReturnType().getSimpleName().equals("RenderPipeline")) {
+						m.setAccessible(true);
+						pipe = m.invoke(rt);
+						break;
+					}
+				}
+			}
+			if (pipe == null) {
+				return;
+			}
+			for (java.lang.reflect.Method m : pipe.getClass().getMethods()) {
+				if (m.getParameterCount() == 0 && m.getReturnType() == boolean.class && m.getName().toLowerCase().contains("cull")) {
+					Gfx.noCull = !((Boolean) m.invoke(pipe));
+					return;
+				}
+			}
+		} catch (Throwable t) {
+			Gfx.noCull = false;
+		}
+	}
+
 	static void render(LevelRenderContext context) {
 		Minecraft mc = Minecraft.getInstance();
 		if (mc.level == null) {
@@ -21,6 +55,9 @@ final class FxRenderer {
 		long now = System.nanoTime() / 1_000_000L;
 		Vec3 cam = context.levelState().cameraRenderState.pos;
 		PoseStack pose = context.poseStack();
+		if (!cullProbed) {
+			probeCull();
+		}
 		VertexConsumer vc = context.bufferSource().getBuffer(RenderTypes.debugFilledBox());
 		Gfx g = new Gfx(vc, pose.last().pose(), cam.x, cam.y, cam.z, now);
 
