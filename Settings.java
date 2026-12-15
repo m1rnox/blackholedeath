@@ -148,6 +148,8 @@ final class Settings {
 	static boolean pickMineSnd = true;
 	/** Раз в 50 секунд персонаж осматривает кирку (вращает, перехватывает руками). */
 	static boolean pickInspect = true;
+	/** Круг-мишень на грани блока, на который смотрите (как в Fortnite). */
+	static boolean pickRing = true;
 	static boolean pickDeathFx = true;
 	/** Яркость кирки (множитель света). */
 	static float pickBright = 1.4f;
@@ -354,6 +356,7 @@ final class Settings {
 		pickBright = Math.max(0.5f, Math.min(3f, flt(p, "pickBright", pickBright)));
 		pickMineSnd = bool(p, "pickMineSnd", pickMineSnd);
 		pickInspect = bool(p, "pickInspect", pickInspect);
+		pickRing = bool(p, "pickRing", pickRing);
 		pickDeathFx = bool(p, "pickDeathFx", pickDeathFx);
 		pickReflect = bool(p, "pickReflect", pickReflect);
 		pickSel = Math.max(0, Math.min(pickMap.length - 1, (int) flt(p, "pickSel", pickSel)));
@@ -506,6 +509,7 @@ final class Settings {
 		p.setProperty("pickBright", String.valueOf(pickBright));
 		p.setProperty("pickMineSnd", String.valueOf(pickMineSnd));
 		p.setProperty("pickInspect", String.valueOf(pickInspect));
+		p.setProperty("pickRing", String.valueOf(pickRing));
 		p.setProperty("pickDeathFx", String.valueOf(pickDeathFx));
 		p.setProperty("pickReflect", String.valueOf(pickReflect));
 		p.setProperty("pickSel", String.valueOf(pickSel));

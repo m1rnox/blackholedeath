@@ -616,23 +616,24 @@ final class Pickaxes {
 	private static long lastHitSound;
 
 	// ------------------------------------------------------------------ звуки добычи Fortnite
-	// Пока ломаешь один и тот же блок, раз в ~0,9 с играет следующий по силе удар из записи (8 штук: от слабого к сильному);
-	// когда блок сломался — самый сильный удар. Если блок сменился или ломать перестали, счёт начинается заново.
+	// Каждый сломанный блок жилы играет следующую по силе запись (8 штук: от слабой к самой сильной). Дошли до самой сильной —
+	// снова с самой слабой. Если после последнего блока прошло больше 8 секунд, счёт начинается с первой записи.
+	// Следующая запись не начинается, пока не закончилась предыдущая.
 
 	private static final long NONE = Long.MIN_VALUE;
-	private static long mineKey = NONE, mineNext, mineSeen, mineCheck, mineBusyUntil;
-	/** Длина каждой записи в мс и высота тона: ранние удары чуть выше («мелкие»), поздние ниже и плотнее. */
-	private static final float MINE_CLIP_MS = 1100f;
-	private static final float[] MINE_PITCH = {1.07f, 1.055f, 1.04f, 1.03f, 1.02f, 1.01f, 1.0f, 0.99f};
+	private static long mineKey = NONE, mineSeen, mineCheck, mineBusyUntil, lastBreak = -100000L;
+	private static final long VEIN_RESET_MS = 8000L;
+	private static int veinIdx;
 	private static Object minePos;
-	private static int mineIdx;
+	/** Длина каждой записи в мс и высота тона: ранние удары чуть выше («мелкие»), поздние ниже и плотнее. */
+	private static final float MINE_CLIP_MS = 850f;
+	private static final float[] MINE_PITCH = {1.07f, 1.055f, 1.04f, 1.03f, 1.02f, 1.01f, 1.0f, 0.99f};
 	private static java.lang.reflect.Method mHitPos, mAsLong, mGetState, mIsAir;
 	private static boolean mineReflFailed;
 
 	private static void mineReset() {
 		mineKey = NONE;
 		minePos = null;
-		mineIdx = 0;
 	}
 
 	private static Object targetBlockPos(Minecraft mc) {
@@ -674,7 +675,7 @@ final class Pickaxes {
 		}
 	}
 
-	/** Играет запись номер idx (0..7: от слабого удара к сильному); следующая сможет начаться только после её конца. */
+	/** Играет запись номер idx (0..7: от слабой к сильной); следующая сможет начаться только после её конца. */
 	private static void playMine(Minecraft mc, int idx, long now) {
 		if (mc.level == null || mc.player == null) {
 			return;
@@ -686,14 +687,25 @@ final class Pickaxes {
 		mineBusyUntil = now + (long) (MINE_CLIP_MS / pitch) + 60L;
 	}
 
+	/** Блок сломан: следующая по счёту запись (если предыдущая уже доиграла). */
+	private static void onBlockBroken(Minecraft mc, long now) {
+		if (now - lastBreak > VEIN_RESET_MS) {
+			veinIdx = 0;
+		}
+		lastBreak = now;
+		if (now >= mineBusyUntil) {
+			playMine(mc, veinIdx, now);
+			veinIdx = (veinIdx + 1) % 8;
+		}
+	}
+
 	/** Вызывать каждый кадр, пока в руке кира. */
 	private static void mineSounds(Minecraft mc, long now) {
 		if (!Settings.pickMineSnd || mineReflFailed) {
 			mineReset();
 			return;
 		}
-		boolean held = KnifeAssist.attackHeld();
-		Object pos = held ? targetBlockPos(mc) : null;
+		Object pos = KnifeAssist.attackHeld() ? targetBlockPos(mc) : null;
 		if (pos != null) {
 			long key;
 			try {
@@ -706,33 +718,17 @@ final class Pickaxes {
 				return;
 			}
 			if (key != mineKey) {
-				// другой блок (или начали заново): считаем с первого, самого слабого удара
+				// ломаем другой блок; если прицел ещё на только что сломанном (воздух) — не считаем
 				mineKey = key;
-				minePos = pos;
-				mineIdx = 0;
-				mineNext = now + 150L;
-				if (blockGone(mc, pos)) {
-					// прицел ещё смотрит на только что сломанный блок (воздух): не звучим
-					minePos = null;
-					mineNext = Long.MAX_VALUE;
-				}
+				minePos = blockGone(mc, pos) ? null : pos;
 			}
 			mineSeen = now;
-			// следующий удар не начинается, пока не закончился предыдущий; громкость и «вес» растут от удара к удару
-			if (now >= mineNext && now >= mineBusyUntil) {
-				playMine(mc, mineIdx, now);
-				mineIdx = Math.min(7, mineIdx + 1);
-				mineNext = mineBusyUntil;
-			}
 		}
-		// блок, который ломали, исчез (сломался): главный, самый сильный удар
+		// блок, который ломали, исчез: засчитываем поломку
 		if (mineKey != NONE && minePos != null && now - mineCheck >= 40L) {
 			mineCheck = now;
 			if (blockGone(mc, minePos)) {
-				// главный удар на поломке, но только если предыдущая запись уже доиграла
-				if (now >= mineBusyUntil) {
-					playMine(mc, Math.min(7, 3 + mineIdx), now);
-				}
+				onBlockBroken(mc, now);
 				mineReset();
 				return;
 			}
@@ -842,8 +838,11 @@ final class Pickaxes {
 				if (!sndHit && t >= T_IMPACT) {
 					sndHit = true;
 					double[] hit = new double[3];
-					if (KnifeAssist.target(mc, hit) == 1 && !(Settings.pickMineSnd && !mineReflFailed && KnifeAssist.attackHeld())) {
+					if (KnifeAssist.target(mc, hit) == 1) {
 						double dx = hit[0] - cam.x, dy = hit[1] - cam.y, dz = hit[2] - cam.z;
+						if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3) {
+							HarvestRing.pulse(now);
+						}
 						if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3 && now - lastHitSound >= 60) {
 							lastHitSound = now;
 							playSound(mc, Sounds.PICK_HIT, 1.0f, 0.95f + (float) Math.random() * 0.1f);
