@@ -707,9 +707,9 @@ final class Pickaxes {
 		return Settings.pickMineRing && Settings.pickRing && HarvestRing.working();
 	}
 
-	/** Прицел был на круге этого блока в последние ~0.7 с перед поломкой (или круг не нужен). */
+	/** Прицел был на круге этого блока в момент поломки (последние ~150 мс, то есть 1–3 кадра) или круг не нужен. */
 	private static boolean ringOk(long now) {
-		return !ringRequired() || (mineRingAt != NONE && now - mineRingAt <= 700L);
+		return !ringRequired() || (mineRingAt != NONE && now - mineRingAt <= 150L);
 	}
 
 	/** Кнопка зажата достаточно давно, чтобы считать это ломанием блока, а не постукиванием. */

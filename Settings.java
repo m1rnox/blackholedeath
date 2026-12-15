@@ -151,6 +151,9 @@ final class Settings {
 	/** Круг-мишень на грани блока, на который смотрите (как в Fortnite). */
 	static boolean pickRing = true;
 	/** Нарастающий звук добычи — только когда ломаешь блок, глядя на круг-мишень. */
+	/** Размер круга-мишени (множитель). */
+	static float pickRingSize = 0.75f;
+	static final float[] RING_SIZES = {0.5f, 0.75f, 1.0f, 1.5f, 2.0f};
 	static boolean pickMineRing = true;
 	/** Звук удара кирки по блоку при постукивании. */
 	static boolean pickHitSnd = false;
@@ -362,6 +365,7 @@ final class Settings {
 		pickInspect = bool(p, "pickInspect", pickInspect);
 		pickRing = bool(p, "pickRing", pickRing);
 		pickMineRing = bool(p, "pickMineRing", pickMineRing);
+		pickRingSize = Math.max(0.3f, Math.min(3f, flt(p, "pickRingSize", pickRingSize)));
 		pickHitSnd = bool(p, "pickHitSndV2", pickHitSnd);
 		pickDeathFx = bool(p, "pickDeathFx", pickDeathFx);
 		pickReflect = bool(p, "pickReflect", pickReflect);
@@ -517,6 +521,7 @@ final class Settings {
 		p.setProperty("pickInspect", String.valueOf(pickInspect));
 		p.setProperty("pickRing", String.valueOf(pickRing));
 		p.setProperty("pickMineRing", String.valueOf(pickMineRing));
+		p.setProperty("pickRingSize", String.valueOf(pickRingSize));
 		p.setProperty("pickHitSndV2", String.valueOf(pickHitSnd));
 		p.setProperty("pickDeathFx", String.valueOf(pickDeathFx));
 		p.setProperty("pickReflect", String.valueOf(pickReflect));

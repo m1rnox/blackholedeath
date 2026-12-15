@@ -258,6 +258,8 @@ public class SettingsScreen extends Screen {
 				l.add(toggle("Звуки кирки (доставание, взмах по воздуху, удар)", () -> Settings.pickSounds, () -> Settings.pickSounds = !Settings.pickSounds));
 				l.add(toggle("Звуки ломания Fortnite (каждый блок — следующая запись)", () -> Settings.pickMineSnd, () -> Settings.pickMineSnd = !Settings.pickMineSnd));
 				l.add(toggle("Круг-мишень на блоке (как в Fortnite)", () -> Settings.pickRing, () -> Settings.pickRing = !Settings.pickRing));
+				l.add(choice("Размер круга-мишени", () -> "x" + Settings.pickRingSize,
+						() -> Settings.pickRingSize = Settings.next(Settings.pickRingSize, Settings.RING_SIZES)));
 				l.add(toggle("Звук ломания только при взгляде на круг", () -> Settings.pickMineRing, () -> Settings.pickMineRing = !Settings.pickMineRing));
 				l.add(toggle("Звук удара кирки по блоку (постукивание)", () -> Settings.pickHitSnd, () -> Settings.pickHitSnd = !Settings.pickHitSnd));
 				l.add(toggle("Осмотр кирки раз в 50 секунд", () -> Settings.pickInspect, () -> Settings.pickInspect = !Settings.pickInspect));
