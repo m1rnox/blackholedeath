@@ -256,9 +256,10 @@ public class SettingsScreen extends Screen {
 						() -> Settings.pickSel = (Settings.pickSel + 1) % Settings.pickMap.length));
 				l.add(toggle("Руки в первом лице", () -> Settings.pickHands, () -> Settings.pickHands = !Settings.pickHands));
 				l.add(toggle("Звуки кирки (доставание, взмах по воздуху, удар)", () -> Settings.pickSounds, () -> Settings.pickSounds = !Settings.pickSounds));
-				l.add(toggle("Звуки добычи Fortnite (каждый сломанный блок громче)", () -> Settings.pickMineSnd, () -> Settings.pickMineSnd = !Settings.pickMineSnd));
+				l.add(toggle("Звук ломания блока из Fortnite (на каждый блок)", () -> Settings.pickMineSnd, () -> Settings.pickMineSnd = !Settings.pickMineSnd));
 				l.add(toggle("Круг-мишень на блоке (как в Fortnite)", () -> Settings.pickRing, () -> Settings.pickRing = !Settings.pickRing));
-				l.add(toggle("Нарастающий звук только при взгляде на круг", () -> Settings.pickMineRing, () -> Settings.pickMineRing = !Settings.pickMineRing));
+				l.add(toggle("Звук ломания только при взгляде на круг", () -> Settings.pickMineRing, () -> Settings.pickMineRing = !Settings.pickMineRing));
+				l.add(toggle("Звук удара кирки по блоку (постукивание)", () -> Settings.pickHitSnd, () -> Settings.pickHitSnd = !Settings.pickHitSnd));
 				l.add(toggle("Осмотр кирки раз в 50 секунд", () -> Settings.pickInspect, () -> Settings.pickInspect = !Settings.pickInspect));
 				l.add(toggle("Анимация убийства как в Fortnite", () -> Settings.pickDeathFx, () -> Settings.pickDeathFx = !Settings.pickDeathFx));
 				l.add(choice("Размер кирки", () -> "x" + Settings.pickSize,

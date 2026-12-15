@@ -644,49 +644,14 @@
       "blackholedeath:pick_hit"
     ]
   },
-  "fn_mine_1": {
-    "sounds": [
-      "blackholedeath:fn_mine_1"
-    ]
-  },
-  "fn_mine_2": {
-    "sounds": [
-      "blackholedeath:fn_mine_2"
-    ]
-  },
-  "fn_mine_3": {
-    "sounds": [
-      "blackholedeath:fn_mine_3"
-    ]
-  },
-  "fn_mine_4": {
-    "sounds": [
-      "blackholedeath:fn_mine_4"
-    ]
-  },
-  "fn_mine_5": {
-    "sounds": [
-      "blackholedeath:fn_mine_5"
-    ]
-  },
-  "fn_mine_6": {
-    "sounds": [
-      "blackholedeath:fn_mine_6"
-    ]
-  },
-  "fn_mine_7": {
-    "sounds": [
-      "blackholedeath:fn_mine_7"
-    ]
-  },
-  "fn_mine_8": {
-    "sounds": [
-      "blackholedeath:fn_mine_8"
-    ]
-  },
   "fn_death": {
     "sounds": [
       "blackholedeath:fn_death"
+    ]
+  },
+  "fn_mine": {
+    "sounds": [
+      "blackholedeath:fn_mine"
     ]
   }
 }

@@ -616,20 +616,20 @@ final class Pickaxes {
 	private static long lastHitSound;
 
 	// ------------------------------------------------------------------ звуки добычи Fortnite
-	// Каждый сломанный блок жилы играет следующую по силе запись (8 штук: от слабой к самой сильной). Дошли до самой сильной —
-	// снова с самой слабой. Если после последнего блока прошло больше 8 секунд, счёт начинается с первой записи.
-	// Следующая запись не начинается, пока не закончилась предыдущая.
+	// Каждый сломанный блок играет звук ломания из Fortnite (одна и та же запись, без ступеней громкости).
+	// Следующая запись не начинается, пока не закончилась предыдущая: если блок сломан, пока она играет, он встаёт в очередь
+	// (не больше одного) и звучит сразу после неё.
 
 	private static final long NONE = Long.MIN_VALUE;
-	private static long mineKey = NONE, mineSeen, mineCheck, mineBusyUntil, lastBreak = -100000L, mineRingAt = NONE, attackDownSince = NONE;
+	private static long mineKey = NONE, mineSeen, mineCheck, mineBusyUntil, mineRingAt = NONE, attackDownSince = NONE;
 	/** Зажатая дольше этого кнопка атаки = ломаем блок, а не постукиваем. */
 	private static final long HOLD_MINE_MS = 250L;
-	private static final long VEIN_RESET_MS = 8000L;
-	private static int veinIdx;
+	/** Сколько сломанных блоков ждут своей записи (пока играет предыдущая). Не больше одного: запись не отстаёт от вас больше чем на одну. */
+	private static int minePending;
+	private static final int MINE_QUEUE_MAX = 1;
 	private static Object minePos;
-	/** Длина каждой записи в мс и высота тона: ранние удары чуть выше («мелкие»), поздние ниже и плотнее. */
-	private static final float MINE_CLIP_MS = 850f;
-	private static final float[] MINE_PITCH = {1.07f, 1.055f, 1.04f, 1.03f, 1.02f, 1.01f, 1.0f, 0.99f};
+	/** Длина записи в мс. */
+	private static final float MINE_CLIP_MS = 620f;
 	private static java.lang.reflect.Method mHitPos, mAsLong, mGetState, mIsAir;
 	private static boolean mineReflFailed;
 
@@ -678,30 +678,33 @@ final class Pickaxes {
 		}
 	}
 
-	/** Играет запись номер idx (0..7: от слабой к сильной); следующая сможет начаться только после её конца. */
-	private static void playMine(Minecraft mc, int idx, long now) {
+	/** Играет звук ломания; следующий сможет начаться только после его конца. */
+	private static void playMine(Minecraft mc, long now) {
 		if (mc.level == null || mc.player == null) {
 			return;
 		}
-		int k = Math.max(0, Math.min(7, idx));
-		float pitch = MINE_PITCH[k];
 		Vec3 p = mc.player.getEyePosition();
-		Sounds.play(mc.level, Sounds.FN_MINE[k], p.x, p.y, p.z, 1.0f, pitch);
-		mineBusyUntil = now + (long) (MINE_CLIP_MS / pitch) + 60L;
+		Sounds.play(mc.level, Sounds.FN_MINE, p.x, p.y, p.z, 1.0f, 1.0f);
+		mineBusyUntil = now + (long) MINE_CLIP_MS + 15L;
 	}
 
-	/** Блок сломан: следующая по счёту запись (если предыдущая уже доиграла). onRing — прицел был на круге-мишени. */
+	/** Блок сломан: звук ломания. Если предыдущий ещё играет — блок встаёт в очередь и звучит сразу, как тот закончится. */
 	private static void onBlockBroken(Minecraft mc, long now, boolean onRing) {
 		if (!onRing) {
 			return;
 		}
-		if (now - lastBreak > VEIN_RESET_MS) {
-			veinIdx = 0;
-		}
-		lastBreak = now;
 		if (now >= mineBusyUntil) {
-			playMine(mc, veinIdx, now);
-			veinIdx = (veinIdx + 1) % 8;
+			playMine(mc, now);
+		} else if (minePending < MINE_QUEUE_MAX) {
+			minePending++;
+		}
+	}
+
+	/** Если звук закончился, а блоки за это время ломались — сразу запускает следующий. */
+	private static void drainMineQueue(Minecraft mc, long now) {
+		if (minePending > 0 && now >= mineBusyUntil) {
+			minePending--;
+			playMine(mc, now);
 		}
 	}
 
@@ -730,9 +733,11 @@ final class Pickaxes {
 			attackDownSince = NONE;
 		}
 		if (!Settings.pickMineSnd || mineReflFailed) {
+			minePending = 0;
 			mineReset();
 			return;
 		}
+		drainMineQueue(mc, now);
 		Object pos = KnifeAssist.attackHeld() ? targetBlockPos(mc) : null;
 		if (pos != null) {
 			long key;
@@ -784,6 +789,7 @@ final class Pickaxes {
 			active = false;
 			cur = -1;
 			attackDownSince = NONE;
+			minePending = 0;
 			return;
 		}
 		int idx = heldAxe(mc);
@@ -791,6 +797,7 @@ final class Pickaxes {
 			active = false;
 			cur = -1;
 			attackDownSince = NONE;
+			minePending = 0;
 			return;
 		}
 		active = true;
@@ -882,7 +889,7 @@ final class Pickaxes {
 							HarvestRing.pulse(now);
 						}
 						// при ломании блока (кнопка зажата) удар не звучит — только при постукивании
-						if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3 && now - lastHitSound >= 60 && !holdMining(now)) {
+						if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3 && now - lastHitSound >= 60 && Settings.pickHitSnd && !holdMining(now)) {
 							lastHitSound = now;
 							playSound(mc, Sounds.PICK_HIT, 1.0f, 0.95f + (float) Math.random() * 0.1f);
 						}
