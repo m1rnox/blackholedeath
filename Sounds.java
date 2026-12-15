@@ -30,8 +30,9 @@ final class Sounds {
 	static final SoundEvent PICK_DRAW = ev("pick_draw");
 	static final SoundEvent PICK_SWING = ev("pick_swing");
 	static final SoundEvent PICK_HIT = ev("pick_hit");
-	/** Звук ломания блока из Fortnite и звук анимации убийства. */
-	static final SoundEvent FN_MINE = ev("fn_mine");
+	/** Звуки добычи Fortnite: 8 записей одна за другой, как в оригинале, и звук анимации убийства. */
+	static final SoundEvent[] FN_MINE = {ev("fn_mine_1"), ev("fn_mine_2"), ev("fn_mine_3"), ev("fn_mine_4"),
+			ev("fn_mine_5"), ev("fn_mine_6"), ev("fn_mine_7"), ev("fn_mine_8")};
 	static final SoundEvent FN_DEATH = ev("fn_death");
 
 	private Sounds() { }

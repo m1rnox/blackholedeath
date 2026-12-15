@@ -616,20 +616,25 @@ final class Pickaxes {
 	private static long lastHitSound;
 
 	// ------------------------------------------------------------------ звуки добычи Fortnite
-	// Каждый сломанный блок играет звук ломания из Fortnite (одна и та же запись, без ступеней громкости).
+	// Каждый сломанный блок играет следующую из 8 записей Fortnite ровно так, как они звучат в оригинале (без изменения громкости,
+	// тона и обработки). После восьмой — снова с первой. Если после последнего блока прошло больше 8 секунд, счёт начинается с первой.
 	// Следующая запись не начинается, пока не закончилась предыдущая: если блок сломан, пока она играет, он встаёт в очередь
 	// (не больше одного) и звучит сразу после неё.
 
 	private static final long NONE = Long.MIN_VALUE;
-	private static long mineKey = NONE, mineSeen, mineCheck, mineBusyUntil, mineRingAt = NONE, attackDownSince = NONE;
+	private static long mineKey = NONE, mineSeen, mineCheck, mineBusyUntil, lastBreak = -100000L, mineRingAt = NONE, attackDownSince = NONE;
 	/** Зажатая дольше этого кнопка атаки = ломаем блок, а не постукиваем. */
 	private static final long HOLD_MINE_MS = 250L;
 	/** Сколько сломанных блоков ждут своей записи (пока играет предыдущая). Не больше одного: запись не отстаёт от вас больше чем на одну. */
 	private static int minePending;
+	/** Через сколько миллисекунд без сломанных блоков лестница начинается заново. */
+	private static final long VEIN_RESET_MS = 8000L;
+	/** Номер следующей записи (0..7). */
+	private static int veinIdx;
 	private static final int MINE_QUEUE_MAX = 1;
 	private static Object minePos;
-	/** Длина записи в мс. */
-	private static final float MINE_CLIP_MS = 620f;
+	/** Длина записей в мс (все восемь одинаковой длины). */
+	private static final float MINE_CLIP_MS = 800f;
 	private static java.lang.reflect.Method mHitPos, mAsLong, mGetState, mIsAir;
 	private static boolean mineReflFailed;
 
@@ -678,33 +683,40 @@ final class Pickaxes {
 		}
 	}
 
-	/** Играет звук ломания; следующий сможет начаться только после его конца. */
-	private static void playMine(Minecraft mc, long now) {
+	/** Играет запись номер idx (0..7, как в оригинале: одна за другой); следующая сможет начаться только после её конца. */
+	private static void playMine(Minecraft mc, int idx, long now) {
 		if (mc.level == null || mc.player == null) {
 			return;
 		}
 		Vec3 p = mc.player.getEyePosition();
-		Sounds.play(mc.level, Sounds.FN_MINE, p.x, p.y, p.z, 1.0f, 1.0f);
+		Sounds.play(mc.level, Sounds.FN_MINE[Math.max(0, Math.min(7, idx))], p.x, p.y, p.z, 1.0f, 1.0f);
 		mineBusyUntil = now + (long) MINE_CLIP_MS + 15L;
 	}
 
-	/** Блок сломан: звук ломания. Если предыдущий ещё играет — блок встаёт в очередь и звучит сразу, как тот закончится. */
+	/** Блок сломан: следующая по счёту запись. Если предыдущая ещё играет — блок встаёт в очередь и звучит сразу, как та закончится. */
 	private static void onBlockBroken(Minecraft mc, long now, boolean onRing) {
 		if (!onRing) {
 			return;
 		}
+		if (now - lastBreak > VEIN_RESET_MS) {
+			veinIdx = 0;
+			minePending = 0;
+		}
+		lastBreak = now;
 		if (now >= mineBusyUntil) {
-			playMine(mc, now);
+			playMine(mc, veinIdx, now);
+			veinIdx = (veinIdx + 1) % 8;
 		} else if (minePending < MINE_QUEUE_MAX) {
 			minePending++;
 		}
 	}
 
-	/** Если звук закончился, а блоки за это время ломались — сразу запускает следующий. */
+	/** Если запись закончилась, а блоки за это время ломались — сразу запускает следующую. */
 	private static void drainMineQueue(Minecraft mc, long now) {
 		if (minePending > 0 && now >= mineBusyUntil) {
 			minePending--;
-			playMine(mc, now);
+			playMine(mc, veinIdx, now);
+			veinIdx = (veinIdx + 1) % 8;
 		}
 	}
 
