@@ -621,7 +621,9 @@ final class Pickaxes {
 	// Следующая запись не начинается, пока не закончилась предыдущая.
 
 	private static final long NONE = Long.MIN_VALUE;
-	private static long mineKey = NONE, mineSeen, mineCheck, mineBusyUntil, lastBreak = -100000L;
+	private static long mineKey = NONE, mineSeen, mineCheck, mineBusyUntil, lastBreak = -100000L, mineRingAt = NONE, attackDownSince = NONE;
+	/** Зажатая дольше этого кнопка атаки = ломаем блок, а не постукиваем. */
+	private static final long HOLD_MINE_MS = 250L;
 	private static final long VEIN_RESET_MS = 8000L;
 	private static int veinIdx;
 	private static Object minePos;
@@ -633,6 +635,7 @@ final class Pickaxes {
 
 	private static void mineReset() {
 		mineKey = NONE;
+		mineRingAt = NONE;
 		minePos = null;
 	}
 
@@ -687,8 +690,11 @@ final class Pickaxes {
 		mineBusyUntil = now + (long) (MINE_CLIP_MS / pitch) + 60L;
 	}
 
-	/** Блок сломан: следующая по счёту запись (если предыдущая уже доиграла). */
-	private static void onBlockBroken(Minecraft mc, long now) {
+	/** Блок сломан: следующая по счёту запись (если предыдущая уже доиграла). onRing — прицел был на круге-мишени. */
+	private static void onBlockBroken(Minecraft mc, long now, boolean onRing) {
+		if (!onRing) {
+			return;
+		}
 		if (now - lastBreak > VEIN_RESET_MS) {
 			veinIdx = 0;
 		}
@@ -699,8 +705,30 @@ final class Pickaxes {
 		}
 	}
 
+	/** Нужно ли целиться в круг, чтобы сломанный блок дал нарастающий звук. */
+	private static boolean ringRequired() {
+		return Settings.pickMineRing && Settings.pickRing && HarvestRing.working();
+	}
+
+	/** Прицел был на круге этого блока в последние ~0.7 с перед поломкой (или круг не нужен). */
+	private static boolean ringOk(long now) {
+		return !ringRequired() || (mineRingAt != NONE && now - mineRingAt <= 700L);
+	}
+
+	/** Кнопка зажата достаточно давно, чтобы считать это ломанием блока, а не постукиванием. */
+	private static boolean holdMining(long now) {
+		return attackDownSince != NONE && now - attackDownSince >= HOLD_MINE_MS;
+	}
+
 	/** Вызывать каждый кадр, пока в руке кира. */
 	private static void mineSounds(Minecraft mc, long now) {
+		if (KnifeAssist.attackHeld()) {
+			if (attackDownSince == NONE) {
+				attackDownSince = now;
+			}
+		} else {
+			attackDownSince = NONE;
+		}
 		if (!Settings.pickMineSnd || mineReflFailed) {
 			mineReset();
 			return;
@@ -718,17 +746,25 @@ final class Pickaxes {
 				return;
 			}
 			if (key != mineKey) {
+				// прицел ушёл на другой блок: если прежний уже исчез — это поломка (прицел мог перескочить на блок за ним раньше проверки)
+				if (mineKey != NONE && minePos != null && blockGone(mc, minePos)) {
+					onBlockBroken(mc, now, ringOk(now));
+				}
 				// ломаем другой блок; если прицел ещё на только что сломанном (воздух) — не считаем
 				mineKey = key;
+				mineRingAt = NONE;
 				minePos = blockGone(mc, pos) ? null : pos;
 			}
 			mineSeen = now;
+			if (HarvestRing.onRingBlock == key && now - HarvestRing.onRingAt <= 150L) {
+				mineRingAt = now;
+			}
 		}
 		// блок, который ломали, исчез: засчитываем поломку
 		if (mineKey != NONE && minePos != null && now - mineCheck >= 40L) {
 			mineCheck = now;
 			if (blockGone(mc, minePos)) {
-				onBlockBroken(mc, now);
+				onBlockBroken(mc, now, ringOk(now));
 				mineReset();
 				return;
 			}
@@ -747,12 +783,14 @@ final class Pickaxes {
 		if (!Settings.pickOn || Settings.vanilla || mc.player == null || !Tracker.PLAYER.init) {
 			active = false;
 			cur = -1;
+			attackDownSince = NONE;
 			return;
 		}
 		int idx = heldAxe(mc);
 		if (idx < 0 || !ensure()) {
 			active = false;
 			cur = -1;
+			attackDownSince = NONE;
 			return;
 		}
 		active = true;
@@ -843,7 +881,8 @@ final class Pickaxes {
 						if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3) {
 							HarvestRing.pulse(now);
 						}
-						if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3 && now - lastHitSound >= 60) {
+						// при ломании блока (кнопка зажата) удар не звучит — только при постукивании
+						if (dx * dx + dy * dy + dz * dz < 5.3 * 5.3 && now - lastHitSound >= 60 && !holdMining(now)) {
 							lastHitSound = now;
 							playSound(mc, Sounds.PICK_HIT, 1.0f, 0.95f + (float) Math.random() * 0.1f);
 						}

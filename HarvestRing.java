@@ -20,7 +20,7 @@ final class HarvestRing {
 	// Грани: 0 вниз, 1 вверх, 2 север (-z), 3 юг (+z), 4 запад (-x), 5 восток (+x).
 
 	private static final class Ring {
-		long key;
+		long key, block;
 		int face;
 		double ax, ay, az;
 		long t0 = -1, fadeAt = -1;
@@ -29,8 +29,17 @@ final class HarvestRing {
 	private static Ring cur;
 	private static final List<Ring> FADING = new ArrayList<>();
 	private static long pulseT0 = -100000L;
+	/** Куда сейчас смотрит прицел относительно круга: блок (asLong) и время, когда прицел последний раз был внутри круга. */
+	static long onRingBlock = Long.MIN_VALUE, onRingAt = -100000L;
+	/** Круг считается «под прицелом», если точка взгляда не дальше этого расстояния от его центра (радиус кольца 0.255). */
+	private static final double AIM_TOL = 0.30;
 	private static Method mPos, mDir, mLoc, mAsLong, mGetX, mGetY, mGetZ;
 	private static boolean failed;
+
+	/** Круг вообще можно использовать (определение цели в этой версии игры сработало). */
+	static boolean working() {
+		return !failed;
+	}
 
 	/** Короткая вспышка при ударе по блоку. */
 	static void pulse(long now) {
@@ -58,7 +67,7 @@ final class HarvestRing {
 	}
 
 	/** Смотрим ли на блок: заполняет key, грань и точку на грани; false — нет цели. */
-	private static boolean target(Minecraft mc, long[] key, int[] face, double[] anchor) {
+	private static boolean target(Minecraft mc, long[] key, int[] face, double[] anchor, double[] aim) {
 		try {
 			Object hr = Minecraft.class.getField("hitResult").get(mc);
 			if (hr == null) {
@@ -83,7 +92,12 @@ final class HarvestRing {
 			int f = faceOf(dir);
 			int bx = ((Number) mGetX.invoke(pos)).intValue(), by = ((Number) mGetY.invoke(pos)).intValue(), bz = ((Number) mGetZ.invoke(pos)).intValue();
 			Vec3 l = (Vec3) loc;
-			key[0] = ((Number) mAsLong.invoke(pos)).longValue() * 8L + f;
+			long bl = ((Number) mAsLong.invoke(pos)).longValue();
+			key[0] = bl * 8L + f;
+			key[1] = bl;
+			aim[0] = l.x;
+			aim[1] = l.y;
+			aim[2] = l.z;
 			face[0] = f;
 			// точка на поверхности: по оси нормали берём настоящую поверхность (плита, ступенька), по остальным — не дальше 0.16 от центра грани
 			double cx = bx + 0.5, cy = by + 0.5, cz = bz + 0.5;
@@ -103,19 +117,25 @@ final class HarvestRing {
 			return;
 		}
 		boolean want = Settings.pickRing && Pickaxes.shown();
-		long[] key = new long[1];
+		long[] key = new long[2];
 		int[] face = new int[1];
-		double[] anc = new double[3];
-		if (want && target(mc, key, face, anc)) {
+		double[] anc = new double[3], aim = new double[3];
+		if (want && target(mc, key, face, anc, aim)) {
 			if (cur == null || cur.key != key[0]) {
 				clear(now);
 				cur = new Ring();
 				cur.key = key[0];
+				cur.block = key[1];
 				cur.face = face[0];
 				cur.ax = anc[0];
 				cur.ay = anc[1];
 				cur.az = anc[2];
 				cur.t0 = now;
+			}
+			double dx = aim[0] - cur.ax, dy = aim[1] - cur.ay, dz = aim[2] - cur.az;
+			if (dx * dx + dy * dy + dz * dz <= AIM_TOL * AIM_TOL) {
+				onRingBlock = cur.block;
+				onRingAt = now;
 			}
 		} else {
 			clear(now);
