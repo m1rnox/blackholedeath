@@ -1,5 +1,6 @@
 package com.blackholedeath;
 
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.Identifier;
 import net.minecraft.sounds.SoundEvent;
@@ -33,7 +34,47 @@ final class Sounds {
 	/** Звуки добычи Fortnite: 8 записей одна за другой, как в оригинале, и звук анимации убийства. */
 	static final SoundEvent[] FN_MINE = {ev("fn_mine_1"), ev("fn_mine_2"), ev("fn_mine_3"), ev("fn_mine_4"),
 			ev("fn_mine_5"), ev("fn_mine_6"), ev("fn_mine_7"), ev("fn_mine_8")};
+	private static final Identifier[] FN_MINE_IDS = {mineId(1), mineId(2), mineId(3), mineId(4), mineId(5), mineId(6), mineId(7), mineId(8)};
 	static final SoundEvent FN_DEATH = ev("fn_death");
+
+	private static Identifier mineId(int k) {
+		return Identifier.fromNamespaceAndPath(BlackHoleDeathClient.MOD_ID, "fn_mine_" + k);
+	}
+
+	private static java.lang.reflect.Method mgrM, stopM;
+	private static boolean stopFailed;
+
+	/**
+	 * Обрывает ещё звучащую запись добычи номер idx (0..7), чтобы следующая стартовала сразу, без наложения.
+	 * Работает через рефлексию; если в этой версии игры метода нет — тихо ничего не делает (записи просто наложатся).
+	 */
+	static void stopMine(Minecraft mc, int idx) {
+		if (stopFailed || idx < 0 || idx > 7) {
+			return;
+		}
+		try {
+			if (mgrM == null) {
+				mgrM = mc.getClass().getMethod("getSoundManager");
+			}
+			Object mgr = mgrM.invoke(mc);
+			if (stopM == null) {
+				for (java.lang.reflect.Method m : mgr.getClass().getMethods()) {
+					Class<?>[] p = m.getParameterTypes();
+					if (m.getName().equals("stop") && p.length == 2 && p[0] == Identifier.class && p[1] == SoundSource.class) {
+						stopM = m;
+						break;
+					}
+				}
+				if (stopM == null) {
+					stopFailed = true;
+					return;
+				}
+			}
+			stopM.invoke(mgr, FN_MINE_IDS[idx], SoundSource.AMBIENT);
+		} catch (Throwable t) {
+			stopFailed = true;
+		}
+	}
 
 	private Sounds() { }
 
