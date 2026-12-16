@@ -96,9 +96,11 @@ public class BlackHoleDeathClient implements ClientModInitializer {
 		}
 
 		Shaders.tick(mc);
+		SnowPacks.tick(mc);
 
 		ClientLevel level = mc.level;
 		if (level == null) {
+			RainFx.reset();
 			if (lastLevel != null) {
 				Pvp.reset();
 				Emotes.reset();
@@ -115,11 +117,13 @@ public class BlackHoleDeathClient implements ClientModInitializer {
 			Emotes.reset();
 			DeathFx.reset();
 			JumpFx.reset();
+			RainFx.reset();
 			lastLevel = level;
 		}
 		tick++;
 		long now = System.nanoTime() / 1_000_000L;
 		Tracker.tick(mc, now);
+		RainFx.tick(mc);
 		DeathFx.tick(mc, level, tick, now);
 		JumpFx.tick(mc, now);
 		SkinModels.tick(mc);

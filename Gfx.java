@@ -710,6 +710,11 @@ final class Gfx {
 		}
 	}
 
+	/** Одна вершина «как есть» (для самосборных лент: стыковку вырожденными вершинами делает вызывающий код). */
+	void vert(float[] p, int c) {
+		vx(p[0], p[1], p[2], c);
+	}
+
 	/** Умножает текущую матрицу на базис: локальный x → (ux,uy,uz), y → (nx,ny,nz), z → (wx,wy,wz). */
 	void basis(float ux, float uy, float uz, float nx, float ny, float nz, float wx, float wy, float wz) {
 		m.mul(new Matrix4f(ux, uy, uz, 0f, nx, ny, nz, 0f, wx, wy, wz, 0f, 0f, 0f, 0f, 1f));

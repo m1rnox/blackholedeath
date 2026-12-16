@@ -15,15 +15,18 @@ import net.minecraft.network.chat.Component;
  */
 public class SettingsScreen extends Screen {
 	private static int tab = 0;
-	private static int page = 0;
-	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Стрелы", "Ножи", "Кирки", "Скин / FPS", "Шейдеры", "Снег", "Сбросить"};
+	private static int scroll = 0;
+	private static int tabScroll = 0;
+	private static final String[] TABS = {"Смерть", "Обводка", "Спина", "Прыжок", "PvP", "Эмоции", "Частицы", "Небо", "Стрелы", "Ножи", "Кирки", "Скин / FPS", "Шейдеры", "Дождь", "Снег", "Сбросить"};
 	private static final int KNIFE_TAB = 9;
 	private static final int PICK_TAB = 10;
 	private static final int SHADER_TAB = 12;
-	private static final int SNOW_TAB = 13;
-	private static final int RESET_TAB = 14;
+	private static final int RAIN_TAB = 13;
+	private static final int SNOW_TAB = 14;
+	private static final int RESET_TAB = 15;
+	private static final int BLUE = 0xFF6C9CFF;
 	private static final int RED = 0xFFFF5470;
-	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.ORANGE, Neon.MAGENTA, Neon.PURPLE, Neon.CYAN, RED};
+	private static final int[] ACCENT = {Neon.CYAN, Neon.MAGENTA, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.GREEN, Neon.PURPLE, Neon.ORANGE, Neon.CYAN, Neon.ORANGE, Neon.MAGENTA, Neon.PURPLE, BLUE, Neon.CYAN, RED};
 
 	private static final class Item {
 		final String label;
@@ -48,7 +51,8 @@ public class SettingsScreen extends Screen {
 	private final List<int[]> tabRects = new ArrayList<>();
 	private int px, py, pw, ph, cx0, cy0, cw, ch;
 	private int[] doneRect = new int[4], prevRect = new int[4], nextRect = new int[4];
-	private int pages = 1;
+	private int total = 0, shown = 0, perPageNow = 1, tabVis = 99, tabColRight = 0;
+	private boolean ensureTab = true;
 	private final java.util.Map<String, Float> anim = new java.util.HashMap<>();
 	private long openNs = System.nanoTime(), lastNs = System.nanoTime(), rowStartNs = System.nanoTime();
 	private float dt = 0.016f;
@@ -309,13 +313,36 @@ public class SettingsScreen extends Screen {
 				l.add(new Item(Shaders.statusLine(), null, null, null, null));
 				l.add(new Item("Выбери «Молния RTX» в строке «Эффект при ударе» — и бей мобов или игроков.", null, null, null, null));
 			}
+			case RAIN_TAB -> {
+				l.add(toggle("Дождь", () -> Settings.rainOn, () -> Settings.rainOn = !Settings.rainOn));
+				l.add(choice("Темнота", () -> Settings.RAIN_DARK_NAMES[Settings.rainDark], () -> Settings.rainDark = (Settings.rainDark + 1) % Settings.RAIN_DARK_NAMES.length));
+				l.add(choice("Тучи", () -> Settings.RAIN_CLOUD_NAMES[Settings.rainClouds], () -> Settings.rainClouds = (Settings.rainClouds + 1) % Settings.RAIN_CLOUD_NAMES.length));
+				l.add(choice("Капли", () -> Settings.RAIN_DROP_NAMES[Settings.rainDrops], () -> Settings.rainDrops = (Settings.rainDrops + 1) % Settings.RAIN_DROP_NAMES.length));
+				l.add(toggle("Авто-оптимизация (подстраивает нагрузку под FPS)", () -> Settings.rainOpt, () -> Settings.rainOpt = !Settings.rainOpt));
+				l.add(toggle("Молнии", () -> Settings.rainBolts, () -> Settings.rainBolts = !Settings.rainBolts));
+				l.add(choice("Как часто бьют молнии", () -> Settings.RAIN_FREQ_NAMES[Settings.rainBoltFreq], () -> Settings.rainBoltFreq = (Settings.rainBoltFreq + 1) % Settings.RAIN_FREQ_NAMES.length));
+				l.add(choice("Яркость вспышки", () -> Settings.RAIN_FLASH_NAMES[Settings.rainFlash], () -> Settings.rainFlash = (Settings.rainFlash + 1) % Settings.RAIN_FLASH_NAMES.length));
+				l.add(toggle("Гром позже вспышки (как в жизни)", () -> Settings.rainThunderDelay, () -> Settings.rainThunderDelay = !Settings.rainThunderDelay));
+				l.add(choice("Громкость дождя", () -> pct(Settings.rainVol), () -> {
+					Settings.rainVol = Settings.next(Settings.rainVol, Settings.RAIN_VOLS);
+					RainFx.preview(2);
+				}));
+				l.add(choice("Громкость грома", () -> pct(Settings.thunderVol), () -> {
+					Settings.thunderVol = Settings.next(Settings.thunderVol, Settings.RAIN_VOLS);
+					RainFx.preview(0);
+				}));
+				l.add(new Item("Гроза видна только вам: погода на сервере не меняется. Через ~7 с темнеет.", null, null, null, null));
+				l.add(new Item("Вспышка совпадает с ударами грома из записи. Под крышей темнота слабее.", null, null, null, null));
+				l.add(new Item(RainFx.optLine(), null, null, null, null));
+				l.add(new Item("Если FPS всё равно низкий: «Тучи» = Лёгкие, «Капли» = Редкий, качество графики ниже.", null, null, null, null));
+			}
 			case SNOW_TAB -> {
 				l.add(toggle("Убрать весь снег", SnowPacks::allOn, () -> SnowPacks.setAll(!SnowPacks.allOn())));
 				l.add(toggle("Снег на земле и на блоках (слои, снежная трава)", () -> SnowPacks.isOn(0), () -> SnowPacks.toggle(0)));
 				l.add(toggle("Снежные блоки (становятся камнем)", () -> SnowPacks.isOn(1), () -> SnowPacks.toggle(1)));
 				l.add(toggle("Снегопад (падающий снег)", () -> SnowPacks.isOn(2), () -> SnowPacks.toggle(2)));
 				l.add(new Item("Переключение перезагружает текстуры, как F3+T: 2–5 секунд.", null, null, null, null));
-				l.add(new Item("Выбор запоминает игра. Те же пакеты есть в «Настройки → Ресурспаки».", null, null, null, null));
+				l.add(new Item(SnowPacks.hintLine(), null, null, null, null));
 				l.add(new Item(SnowPacks.statusLine(), null, null, null, null));
 			}
 			case RESET_TAB -> {
@@ -338,10 +365,16 @@ public class SettingsScreen extends Screen {
 	// ------------------------------------------------------------------ раскладка
 
 	private void build() {
+		build(true);
+	}
+
+	private void build(boolean animRows) {
 		this.clearWidgets();
 		items.clear();
 		tabRects.clear();
-		rowStartNs = System.nanoTime();
+		if (animRows) {
+			rowStartNs = System.nanoTime();
+		}
 
 		pw = Math.min(this.width - 16, 660);
 		ph = Math.min(this.height - 16, 400);
@@ -352,31 +385,48 @@ public class SettingsScreen extends Screen {
 		cy0 = py + 44;
 		cw = pw - side - 30;
 		ch = ph - 44 - 50;
+		tabColRight = px + 10 + side;
 
-		// вкладки
-		int th = Math.min(34, (ph - 100) / TABS.length);
-		for (int i = 0; i < TABS.length; i++) {
+		// вкладки: все помещаются, а если окно маленькое, список вкладок листается колесом мыши
+		int avail = ph - 44 - 8;
+		int th = Math.max(16, Math.min(34, avail / TABS.length - 4));
+		int stepT = th + 4;
+		tabVis = Math.max(3, Math.min(TABS.length, (avail + 4) / stepT));
+		if (ensureTab) {
+			ensureTab = false;
+			if (tab < tabScroll) {
+				tabScroll = tab;
+			} else if (tab >= tabScroll + tabVis) {
+				tabScroll = tab - tabVis + 1;
+			}
+		}
+		tabScroll = Math.max(0, Math.min(tabScroll, TABS.length - tabVis));
+		for (int i = tabScroll; i < Math.min(TABS.length, tabScroll + tabVis); i++) {
 			final int idx = i;
-			int ty = py + 44 + i * (th + 4);
-			tabRects.add(new int[] {px + 10, ty, side, th});
+			int ty = py + 44 + (i - tabScroll) * stepT;
+			tabRects.add(new int[] {px + 10, ty, side, th, i});
 			this.addRenderableWidget(Button.builder(Component.literal(""), b -> {
 				tab = idx;
-				page = 0;
+				scroll = 0;
+				ensureTab = true;
 				build();
 			}).bounds(px + 10, ty, side, th).build());
 		}
 
-		// строки
+		// строки: колесо мыши (или кнопки < >) сдвигает список вверх и вниз
 		List<Item> all = tabItems();
 		int rh = Math.max(24, Math.min(34, ch / 6 - 6)), gap = 6;
 		int perPage = Math.max(1, (ch + gap) / (rh + gap));
-		pages = Math.max(1, (all.size() + perPage - 1) / perPage);
-		page = Math.max(0, Math.min(page, pages - 1));
-		for (int i = page * perPage; i < Math.min(all.size(), (page + 1) * perPage); i++) {
+		perPageNow = perPage;
+		total = all.size();
+		int maxScroll = Math.max(0, total - perPage);
+		scroll = Math.max(0, Math.min(scroll, maxScroll));
+		shown = Math.min(total, scroll + perPage) - scroll;
+		for (int i = scroll; i < Math.min(all.size(), scroll + perPage); i++) {
 			Item it = all.get(i);
 			it.x = cx0;
-			it.y = cy0 + (i - page * perPage) * (rh + gap);
-			it.w = tab == KNIFE_TAB && !Settings.vanilla ? cw - 112 : cw;
+			it.y = cy0 + (i - scroll) * (rh + gap);
+			it.w = (tab == KNIFE_TAB && !Settings.vanilla ? cw - 112 : cw) - (total > perPage ? 8 : 0);
 			it.h = rh;
 			items.add(it);
 			if (it.action != null) {
@@ -392,19 +442,44 @@ public class SettingsScreen extends Screen {
 		int by = py + ph - 38;
 		prevRect = new int[] {cx0, by, 36, 26};
 		nextRect = new int[] {cx0 + 44, by, 36, 26};
-		if (pages > 1) {
+		if (total > perPage) {
 			this.addRenderableWidget(Button.builder(Component.literal(""), b -> {
-				page = (page + pages - 1) % pages;
-				build();
+				scroll = Math.max(0, scroll - Math.max(1, perPageNow - 1));
+				build(false);
 			}).bounds(prevRect[0], prevRect[1], prevRect[2], prevRect[3]).build());
 			this.addRenderableWidget(Button.builder(Component.literal(""), b -> {
-				page = (page + 1) % pages;
-				build();
+				scroll = Math.min(Math.max(0, total - perPageNow), scroll + Math.max(1, perPageNow - 1));
+				build(false);
 			}).bounds(nextRect[0], nextRect[1], nextRect[2], nextRect[3]).build());
 		}
 		doneRect = new int[] {px + pw - 150, by, 136, 26};
 		this.addRenderableWidget(Button.builder(Component.literal(""), b -> this.onClose())
 				.bounds(doneRect[0], doneRect[1], doneRect[2], doneRect[3]).build());
+	}
+
+	/**
+	 * Колесо мыши: над вкладками листает вкладки, над остальным листает строки (по одной).
+	 * Без @Override намеренно: если в какой-то версии игры сигнатура другая, метод просто не вызовется, а кнопки < > останутся.
+	 */
+	public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
+		if (scrollY == 0.0) {
+			return false;
+		}
+		int dir = scrollY > 0.0 ? -1 : 1;
+		if (mouseX < cx0 - 6) {
+			int old = tabScroll;
+			tabScroll = Math.max(0, Math.min(TABS.length - tabVis, tabScroll + dir));
+			if (old != tabScroll) {
+				build(false);
+			}
+		} else {
+			int old = scroll;
+			scroll = Math.max(0, Math.min(Math.max(0, total - perPageNow), scroll + dir));
+			if (old != scroll) {
+				build(false);
+			}
+		}
+		return true;
 	}
 
 	// ------------------------------------------------------------------ рисование
@@ -459,8 +534,9 @@ public class SettingsScreen extends Screen {
 			g.fill(px + 10, py + 30 + oy, px + pw - 10, py + 31 + oy, Neon.withAlpha(accent, 170));
 
 			// вкладки
-			for (int i = 0; i < tabRects.size(); i++) {
-				int[] r = tabRects.get(i);
+			for (int ti = 0; ti < tabRects.size(); ti++) {
+				int[] r = tabRects.get(ti);
+				int i = r[4];
 				boolean sel = i == tab;
 				boolean hov = in(r, mouseX, mouseY);
 				float sv = ease("tab" + i, sel ? 1f : 0f, 14f);
@@ -565,10 +641,24 @@ public class SettingsScreen extends Screen {
 			}
 
 			// страницы
-			if (pages > 1) {
+			if (total > perPageNow) {
 				drawSmall(g, prevRect, "<", mouseX, mouseY, accent, oy, "pp");
 				drawSmall(g, nextRect, ">", mouseX, mouseY, accent, oy, "pn");
-				txt(g, (page + 1) + " / " + pages, nextRect[0] + 48, nextRect[1] + 9 + oy, Neon.DIM, false);
+				txt(g, (scroll + 1) + "-" + (scroll + shown) + " / " + total + "  (колесо)", nextRect[0] + 48, nextRect[1] + 9 + oy, Neon.DIM, false);
+				// полоса прокрутки справа от строк
+				int bx = cx0 + cw - 4, bt = cy0 + oy, bh = Math.max(20, ch);
+				g.fill(bx, bt, bx + 3, bt + bh, Neon.withAlpha(accent, 45));
+				int th2 = Math.max(12, Math.round(bh * (perPageNow / (float) total)));
+				int ty2 = bt + Math.round((bh - th2) * (scroll / (float) Math.max(1, total - perPageNow)));
+				g.fill(bx, ty2, bx + 3, ty2 + th2, Neon.withAlpha(accent, 220));
+			}
+			if (tabVis < TABS.length) {
+				int bx = tabColRight + 3, bt = py + 44 + oy;
+				int bh = Math.max(20, tabRects.isEmpty() ? 20 : tabRects.get(tabRects.size() - 1)[1] + tabRects.get(tabRects.size() - 1)[3] - (py + 44));
+				g.fill(bx, bt, bx + 3, bt + bh, Neon.withAlpha(accent, 45));
+				int th2 = Math.max(10, Math.round(bh * (tabVis / (float) TABS.length)));
+				int ty2 = bt + Math.round((bh - th2) * (tabScroll / (float) Math.max(1, TABS.length - tabVis)));
+				g.fill(bx, ty2, bx + 3, ty2 + th2, Neon.withAlpha(accent, 220));
 			}
 			boolean dh = in(doneRect, mouseX, mouseY);
 			float dv = ease("done", dh ? 1f : 0f, 16f);

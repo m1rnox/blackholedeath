@@ -23,7 +23,7 @@ final class LightningFx {
 	}
 
 	/** Скользящее среднее: сглаженная копия пути для широких слоёв свечения (без самопересечений ленты). */
-	private static float[][] lowpass(float[][] p, int win) {
+	static float[][] lowpass(float[][] p, int win) {
 		int n = p.length;
 		float[][] o = new float[n][];
 		for (int i = 0; i < n; i++) {
@@ -67,7 +67,7 @@ final class LightningFx {
 	}
 
 	/** Рваная линия (смещение средней точки). levels: 2^levels + 1 точек. */
-	private static float[][] jagged(float[] a, float[] b, int levels, float disp, int seed) {
+	static float[][] jagged(float[] a, float[] b, int levels, float disp, int seed) {
 		int n = (1 << levels) + 1;
 		float[][] p = new float[n][];
 		p[0] = a;
@@ -109,7 +109,7 @@ final class LightningFx {
 	}
 
 	/** Сглаживание Катмулла-Рома: делает путь плавным, но по-прежнему рваным. */
-	private static float[][] smooth(float[][] p, int sub) {
+	static float[][] smooth(float[][] p, int sub) {
 		if (sub <= 1) {
 			return p;
 		}

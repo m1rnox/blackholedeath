@@ -77,5 +77,6 @@ final class FxRenderer {
 		BlockOutline.render(g, now, cam, mc);
 		HarvestRing.render(g, now, cam, mc);
 		Fog.render(g, now, cam, mc);
+		RainFx.render(g, now, cam, mc);
 	}
 }

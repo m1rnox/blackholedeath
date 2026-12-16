@@ -25,6 +25,8 @@ final class SkyEnv {
 	static float skyVis = 1f, blockVis = 0f;
 	static float rain = 0f;
 	static float cloud = 0.55f;
+	/** Измерение игрока: 0 обычный мир, 1 Незер, 2 Энд (обновляется вместе с погодой). */
+	static int dimId = 0;
 	private static float cloudX, cloudZ;
 	private static boolean nightLight;
 
@@ -127,6 +129,7 @@ final class SkyEnv {
 				String ds = String.valueOf(mDim.invoke(lvl)).toLowerCase();
 				dim = ds.contains("nether") ? 1 : ds.contains("end") ? 2 : 0;
 			}
+			dimId = dim;
 			compute(dayTime, rn, dim);
 			float sv = 1f, bv = 0f;
 			if (lightOk && mBright != null) {

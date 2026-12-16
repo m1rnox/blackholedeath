@@ -688,5 +688,102 @@
     "sounds": [
       "blackholedeath:fn_mine_8"
     ]
+  },
+  "storm_thunder_1": {
+    "sounds": [
+      "blackholedeath:storm_thunder_1"
+    ]
+  },
+  "storm_thunder_2": {
+    "sounds": [
+      "blackholedeath:storm_thunder_2"
+    ]
+  },
+  "storm_thunder_3": {
+    "sounds": [
+      "blackholedeath:storm_thunder_3"
+    ]
+  },
+  "storm_thunder_4": {
+    "sounds": [
+      "blackholedeath:storm_thunder_4"
+    ]
+  },
+  "storm_thunder_5": {
+    "sounds": [
+      "blackholedeath:storm_thunder_5"
+    ]
+  },
+  "storm_thunder_6": {
+    "sounds": [
+      "blackholedeath:storm_thunder_6"
+    ]
+  },
+  "storm_thunder_7": {
+    "sounds": [
+      "blackholedeath:storm_thunder_7"
+    ]
+  },
+  "storm_thunder_8": {
+    "sounds": [
+      "blackholedeath:storm_thunder_8"
+    ]
+  },
+  "storm_thunder_9": {
+    "sounds": [
+      "blackholedeath:storm_thunder_9"
+    ]
+  },
+  "storm_far_1": {
+    "sounds": [
+      "blackholedeath:storm_far_1"
+    ]
+  },
+  "storm_far_2": {
+    "sounds": [
+      "blackholedeath:storm_far_2"
+    ]
+  },
+  "storm_far_3": {
+    "sounds": [
+      "blackholedeath:storm_far_3"
+    ]
+  },
+  "storm_far_4": {
+    "sounds": [
+      "blackholedeath:storm_far_4"
+    ]
+  },
+  "storm_rain_1": {
+    "sounds": [
+      {
+        "name": "blackholedeath:storm_rain_1",
+        "stream": true
+      }
+    ]
+  },
+  "storm_rain_2": {
+    "sounds": [
+      {
+        "name": "blackholedeath:storm_rain_2",
+        "stream": true
+      }
+    ]
+  },
+  "storm_rain_3": {
+    "sounds": [
+      {
+        "name": "blackholedeath:storm_rain_3",
+        "stream": true
+      }
+    ]
+  },
+  "storm_rain_4": {
+    "sounds": [
+      {
+        "name": "blackholedeath:storm_rain_4",
+        "stream": true
+      }
+    ]
   }
 }

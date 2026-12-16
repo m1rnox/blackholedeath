@@ -36,6 +36,11 @@ final class Sounds {
 			ev("fn_mine_5"), ev("fn_mine_6"), ev("fn_mine_7"), ev("fn_mine_8")};
 	private static final Identifier[] FN_MINE_IDS = {mineId(1), mineId(2), mineId(3), mineId(4), mineId(5), mineId(6), mineId(7), mineId(8)};
 	static final SoundEvent FN_DEATH = ev("fn_death");
+	/** Гроза: 9 раскатов грома (вырезаны из записи), 4 дальних (приглушённых) и 4 клипа дождя с плавными краями. */
+	static final SoundEvent[] STORM_THUNDER = {ev("storm_thunder_1"), ev("storm_thunder_2"), ev("storm_thunder_3"), ev("storm_thunder_4"),
+			ev("storm_thunder_5"), ev("storm_thunder_6"), ev("storm_thunder_7"), ev("storm_thunder_8"), ev("storm_thunder_9")};
+	static final SoundEvent[] STORM_FAR = {ev("storm_far_1"), ev("storm_far_2"), ev("storm_far_3"), ev("storm_far_4")};
+	static final SoundEvent[] STORM_RAIN = {ev("storm_rain_1"), ev("storm_rain_2"), ev("storm_rain_3"), ev("storm_rain_4")};
 
 	private static Identifier mineId(int k) {
 		return Identifier.fromNamespaceAndPath(BlackHoleDeathClient.MOD_ID, "fn_mine_" + k);
@@ -96,6 +101,13 @@ final class Sounds {
 	static void play(ClientLevel level, SoundEvent e, double x, double y, double z, float volume, float pitch, boolean delay) {
 		if (Settings.sound) {
 			level.playLocalSound(x, y, z, e, SoundSource.AMBIENT, volume, pitch, delay);
+		}
+	}
+
+	/** Звуки грозы идут по ползунку «Погода» в настройках звука игры. */
+	static void playWeather(ClientLevel level, SoundEvent e, double x, double y, double z, float volume, float pitch) {
+		if (Settings.sound) {
+			level.playLocalSound(x, y, z, e, SoundSource.WEATHER, volume, pitch, false);
 		}
 	}
 

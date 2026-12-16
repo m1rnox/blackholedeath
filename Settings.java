@@ -114,6 +114,31 @@ final class Settings {
 	/** Туман: 0 выкл, 1 лёгкий, 2 средний, 3 густой. */
 	static int fogLevel = 0;
 	static final String[] FOG_NAMES = {"Выкл", "Лёгкий", "Средний", "Густой"};
+	// дождь (вкладка «Дождь»)
+	static boolean rainOn = false;
+	/** Темнота во время дождя: 0 слабая, 1 средняя, 2 сильная. */
+	static int rainDark = 2;
+	static final String[] RAIN_DARK_NAMES = {"Слабая", "Средняя", "Сильная"};
+	/** Тучи: 0 выкл, 1 мало, 2 средне, 3 много. */
+	static int rainClouds = 2;
+	static final String[] RAIN_CLOUD_NAMES = {"Выкл", "Лёгкие", "Плотные", "Огромные"};
+	/** Авто-оптимизация дождя: сама снижает число капель и слоёв туч, если FPS проседает. */
+	static boolean rainOpt = true;
+	/** Капли: 0 выкл, 1 редкий, 2 средний, 3 ливень. */
+	static int rainDrops = 2;
+	static final String[] RAIN_DROP_NAMES = {"Выкл", "Редкий", "Средний", "Ливень"};
+	static boolean rainBolts = true;
+	/** Как часто бьют молнии: 0 редко, 1 средне, 2 часто. */
+	static int rainBoltFreq = 1;
+	static final String[] RAIN_FREQ_NAMES = {"Редко", "Средне", "Часто"};
+	/** Яркость вспышки молнии: 0 мягкая, 1 средняя, 2 яркая. */
+	static int rainFlash = 1;
+	static final String[] RAIN_FLASH_NAMES = {"Мягкая", "Средняя", "Яркая"};
+	/** Гром приходит позже вспышки, как в жизни (иначе звук и вспышка совпадают). */
+	static boolean rainThunderDelay = false;
+	static float rainVol = 0.8f;
+	static float thunderVol = 0.8f;
+	static final float[] RAIN_VOLS = {0.1f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f};
 	// смерть
 	static Death death = Death.BLACK_HOLE;
 	static boolean onlyMyKills = false;
@@ -429,6 +454,17 @@ final class Settings {
 		shaderLevel = Math.max(0, Math.min(3, (int) flt(p, "shaderLevel", shaderLevel)));
 		shaderCold = bool(p, "shaderCold", shaderCold);
 		fogLevel = Math.max(0, Math.min(3, (int) flt(p, "fogLevel", fogLevel)));
+		rainOn = bool(p, "rainOn", rainOn);
+		rainDark = Math.max(0, Math.min(2, (int) flt(p, "rainDark", rainDark)));
+		rainClouds = Math.max(0, Math.min(3, (int) flt(p, "rainClouds", rainClouds)));
+		rainDrops = Math.max(0, Math.min(3, (int) flt(p, "rainDrops", rainDrops)));
+		rainOpt = bool(p, "rainOpt", rainOpt);
+		rainBolts = bool(p, "rainBolts", rainBolts);
+		rainBoltFreq = Math.max(0, Math.min(2, (int) flt(p, "rainBoltFreq", rainBoltFreq)));
+		rainFlash = Math.max(0, Math.min(2, (int) flt(p, "rainFlash", rainFlash)));
+		rainThunderDelay = bool(p, "rainThunderDelay", rainThunderDelay);
+		rainVol = Math.max(0.05f, Math.min(1f, flt(p, "rainVol", rainVol)));
+		thunderVol = Math.max(0.05f, Math.min(1f, flt(p, "thunderVol", thunderVol)));
 	}
 
 	/** Выключает всё, что мод меняет в игре (сами значения цветов, размеров и т.д. не трогает). */
@@ -461,6 +497,7 @@ final class Settings {
 		emoteMask = 0;
 		shaderLevel = 0;
 		fogLevel = 0;
+		rainOn = false;
 	}
 
 	/**
@@ -586,6 +623,17 @@ final class Settings {
 		p.setProperty("shaderLevel", String.valueOf(shaderLevel));
 		p.setProperty("shaderCold", String.valueOf(shaderCold));
 		p.setProperty("fogLevel", String.valueOf(fogLevel));
+		p.setProperty("rainOn", String.valueOf(rainOn));
+		p.setProperty("rainDark", String.valueOf(rainDark));
+		p.setProperty("rainClouds", String.valueOf(rainClouds));
+		p.setProperty("rainDrops", String.valueOf(rainDrops));
+		p.setProperty("rainOpt", String.valueOf(rainOpt));
+		p.setProperty("rainBolts", String.valueOf(rainBolts));
+		p.setProperty("rainBoltFreq", String.valueOf(rainBoltFreq));
+		p.setProperty("rainFlash", String.valueOf(rainFlash));
+		p.setProperty("rainThunderDelay", String.valueOf(rainThunderDelay));
+		p.setProperty("rainVol", String.valueOf(rainVol));
+		p.setProperty("thunderVol", String.valueOf(thunderVol));
 		return p;
 	}
 

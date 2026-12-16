@@ -17,6 +17,8 @@ final class ScreenOverlay {
 		int w = graphics.guiWidth();
 		int h = graphics.guiHeight();
 
+		RainFx.extract(graphics, w, h);
+
 		float dark = DeathFx.darknessAt(mc.player.getX(), mc.player.getEyeY(), mc.player.getZ());
 		int da = Math.round(Math.max(0f, Math.min(1f, dark)) * 255f);
 		if (da > 0) {
